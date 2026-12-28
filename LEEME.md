@@ -20,13 +20,13 @@ Las pruebas de `tests/aislamiento.test.js` controlan esas reglas.
 |---|---|---|
 | 1 | Programar la carga con la predicción, hoja de carga con QR y traer los datos del programa actual | **Lista** |
 | 2 | Productos y lotes, impresión de stickers | **Lista** (falta cargar las letras de lote) |
-| 3 | Salida con lector, también sin señal | Falta |
+| 3 | Salida con lector, también sin señal | **Lista** (falta probarla con el lector y la tablet de verdad) |
 | 4 | Llegada con lector y hoja de control (Mobility a mano) | Falta |
 | 5 | Robot de Mobility | Falta |
 | 6 | Panel y búsqueda por código y por lote | Falta |
 | 7 | Ver lo que volvió y lo que hay en planta al programar | Falta |
 
-Hasta que estén las etapas 3 y 4, la recarga, la vuelta y el control se anotan a mano, igual que en el programa actual.
+Hasta que esté la etapa 4, la vuelta y el control se anotan a mano, igual que en el programa actual.
 
 ## Puesta en marcha
 
@@ -38,9 +38,23 @@ Sin hacer nada de esto también se puede probar: en la pantalla de ingreso, **Pr
 
 ## Uso
 
-- **Programar** (arriba, en Hoy): abre el próximo día de reparto con la carga sugerida. Se ajusta, se completan camión, vendedor y acompañante, y se confirma.
+- **Programar** (arriba, en Hoy): abre el próximo día de reparto con la carga sugerida. Se ajusta, se completan camión, vendedor y acompañante, y se toca **Confirmar la carga**: queda la lista, pero el camión todavía no salió.
 - **Imprimir**: la hoja de carga en A4, con un QR arriba. El QR dice, por ejemplo, `CARGA20261229R1`: la fecha y el reparto.
-- **Abrir una hoja con su QR**: abre esa carga leyendo el QR con el lector o escribiendo el código.
+- **Abrir una hoja con su QR**: abre esa carga leyendo el QR con el lector o escribiendo el código. En Hoy también se puede leer la hoja directamente.
+
+## Cargar con QR
+
+En Hoy, **Cargar con QR** en el reparto (o leer el QR de la hoja). Se leen **todos** los bidones del camión, también los que quedaron de ayer.
+
+- **Con qué se lee:** el lector (como un teclado: no hay que tocar ningún campo), **Usar la cámara** o **Escribir código** (alcanza con el número).
+- **Verde:** se contó. **Amarillo:** ya estaba leído, no se cuenta dos veces. **Rojo:** no se cargó (no existe, anulado, figura vendido, está en otro camión). Los dos últimos se pueden cargar igual y queda anotado.
+- **A mano:** lo que no lleva sticker, o un bidón con el sticker roto (*+ A mano*).
+- **Cerrar carga:** guarda la hora y lo que salió de verdad, al lado de lo que decía la lista. Las diferencias se muestran pero no frenan. Lo que se lee después se suma como **recarga**. **Corregir la salida** la vuelve a abrir.
+- **Salió sin leer QR** (en la planilla): para el día que no se pueda usar el lector.
+
+**Sin señal** funciona igual: cada lectura queda en el equipo y abajo dice cuántas faltan enviar. Un código que el equipo no conoce queda *a confirmar* y se revisa solo cuando vuelve internet; si la carga ya se había cerrado, se corrige el número. La tablet tiene que haber abierto esta pantalla una vez con internet.
+
+**Para probar sin impresora de stickers ni lector:** Stickers → *En hoja común (A4)*, imprimir, y leer con la cámara. En modo prueba, PR000001 a PR000035 tienen productos de ejemplo.
 
 ## Stickers
 
@@ -58,7 +72,7 @@ Los códigos de verdad son **DS** + 6 dígitos y nunca se repiten. En modo prueb
 | Colección | Qué guarda |
 |---|---|
 | `qr_codigos` | un documento por sticker: producto, lote, elaboración y estado |
-| `qr_movimientos` | el historial: impresión, reimpresión, anulación (y después carga, vuelta y venta) |
+| `qr_movimientos` | el historial: impresión, reimpresión, anulación, carga y sacado (después, vuelta y venta). La carga tiene id fijo, código + carga, para no contar dos veces |
 | `qr_impresiones` | cada tanda impresa |
 | `qr_lotes` | letra y último número de cada producto |
 | `qr_contadores` | el último código usado. **No tocar a mano** |
@@ -80,6 +94,10 @@ npm start       # servidor local en http://127.0.0.1:8766
 | `js/codigos.js` | códigos, lotes y estados de los stickers |
 | `js/store-stickers.js` | guardado de los stickers (reserva de números con transacción) |
 | `js/sticker.js` y `js/pdf.js` | dibujo del sticker y PDF |
+| `js/carga.js` | qué pasa con cada lectura y cómo se cuenta (sin guardar nada) |
+| `js/views/salida.js` | pantalla de carga con QR |
+| `js/lector.js` y `js/camara.js` | lector, sonidos y cámara |
+| `js/jsqr.mjs` | lector de QR por cámara, [jsQR](https://github.com/cozmo/jsQR) 1.4.0, licencia Apache-2.0. Solo se usa si el navegador no trae uno |
 | `js/predict.js` | la predicción |
 | `js/store.js` | guardado en Firebase o en el navegador (modo prueba) |
 | `js/hojas.js` | hojas para imprimir |

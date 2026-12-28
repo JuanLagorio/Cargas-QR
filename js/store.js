@@ -170,13 +170,14 @@ export class FirebaseStore {
     if (!app) {
       app = fb.initializeApp(firebaseConfig, NOMBRE_APP);
       // Guarda en el equipo: si se corta internet se sigue trabajando.
-      app.firestore().enablePersistence({ synchronizeTabs: true }).catch(() => {});
+      app.firestore().enablePersistence({ synchronizeTabs: true }).catch((e) => { console.warn(e); FirebaseStore.sinCopia = true; });
     }
     return app;
   }
 
   async init(user) {
     this.db = FirebaseStore.iniciarApp().firestore();
+    this.sinCopia = FirebaseStore.sinCopia === true; // este navegador no puede guardar sin señal
     this.fb = window.firebase; // para las marcas de tiempo (FieldValue)
     this.usuario = (user && (user.email || user.uid)) || '';
     this.stickers = new StickersFirebase(this.db, this.fb, this.usuario);

@@ -25,7 +25,7 @@ export function pildora(texto, tono, icono) {
 
 export function pildoraEstado(estadoKey) {
   const e = ESTADOS[estadoKey];
-  return pildora(e.label, e.tono);
+  return pildora(e.label, e.tono, estadoKey === 'lista' ? 'ok' : estadoKey === 'cargando' ? 'qr' : null);
 }
 
 export function pildoraControl(c) {

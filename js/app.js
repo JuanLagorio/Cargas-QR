@@ -1,7 +1,7 @@
 // ── Arranque, ingreso, rutas y guardado ────────────────────────────────────
 import { LocalStore, FirebaseStore, fusionar } from './store.js';
 import { generarDemo } from './demo.js';
-import { hoyISO, sumarDias, rangosFaltantes, unirRangos } from './util.js';
+import { hoyISO, sumarDias, rangosFaltantes, unirRangos, plural } from './util.js';
 import { rangoAnioAnterior } from './predict.js';
 import { leerVentas } from './ventas.js';
 import { leerProgramaActual, juntarConfig } from './viejo.js';
@@ -12,9 +12,14 @@ import * as vistaPanel from './views/panel.js';
 import * as vistaHistorial from './views/historial.js';
 import * as vistaAjustes from './views/ajustes.js';
 import * as vistaStickers from './views/stickers.js';
+import * as vistaSalida from './views/salida.js';
+import { recalcular } from './carga.js';
 
 const CLAVE_MODO = 'donasol_qr_modo';
+const CLAVE_LECTOR = 'donasol_qr_lector';
 const $ = (id) => document.getElementById(id);
+function guardarLocal(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* nada */ } }
+function leerLocal(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 
 function leerModo() {
   try { return localStorage.getItem(CLAVE_MODO); } catch (e) { return null; }
@@ -164,6 +169,43 @@ export const app = {
     await this.guardarConfig({ ...juntarConfig(this.config, viejo.config), traido: new Date().toISOString() });
   },
 
+  // Los códigos en planta y en camiones, siempre a mano para que el lector conteste al
+  // instante. Se piden una sola vez por apertura del programa.
+  codigosVivos() {
+    guardarLocal(CLAVE_LECTOR, '1'); // en este equipo se cargan camiones: la próxima vez se piden de entrada
+    if (!this.promesaCodigos) {
+      this.promesaCodigos = this.store.stickers.abrirCodigos();
+      this.promesaCodigos.catch(() => { this.promesaCodigos = null; });
+    }
+    return this.promesaCodigos;
+  },
+
+  // Revisa lo que se leyó sin señal y no se conocía, y lo que se pasó de un camión a
+  // otro. Si esas cargas ya se habían cerrado, corrige sus números.
+  async resolverEscaneos() {
+    if (!this.store || (this.store.modo === 'firebase' && !navigator.onLine) || !this.hayPorConfirmar || this.resolviendo) return;
+    this.resolviendo = true;
+    try {
+      const st = this.store.stickers;
+      this.hayPorConfirmar = false; // si mientras tanto se lee otro, se vuelve a poner
+      const hechos = await st.resolverPorConfirmar();
+      for (const cargaId of new Set(hechos.flatMap((m) => [m.cargaId, m.otraCarga]).filter(Boolean))) {
+        const cambios = recalcular(await this.store.getJornada(cargaId), await st.getMovimientos(cargaId));
+        if (Object.keys(cambios).length) this.guardar(cargaId, { items: cambios });
+      }
+      const nuevos = hechos.filter((m) => !m.sacado);
+      const mal = nuevos.filter((m) => m.rechazado).length;
+      if (nuevos.length) toast(mal ? plural(mal, 'código leído sin señal no sirve', 'códigos leídos sin señal no sirven') + ': mirá la carga' : 'Se confirmó lo leído sin señal', mal ? 'mal' : 'bien');
+    } catch (e) {
+      this.hayPorConfirmar = true; // se vuelve a intentar solo
+      console.warn('A confirmar:', e);
+    } finally {
+      this.resolviendo = false;
+    }
+  },
+  hayPorConfirmar: true,
+  resolviendo: false,
+
   async salir() {
     if (this.store && this.store.modo === 'prueba') {
       guardarModo(null);
@@ -198,9 +240,9 @@ function pintarGuardado() {
   const online = navigator.onLine;
   if (app.store.modo === 'prueba') {
     html = ico('candado') + '<span>Solo este equipo</span>'; clase = 'neutro';
-  } else if (app.pendientes > 0 && !online) {
+  } else if ((app.pendientes > 0 || app.cola) && !online) {
     html = ico('sin-nube') + '<span>Sin señal · guardado en el equipo</span>'; clase = 'aviso';
-  } else if (app.pendientes > 0) {
+  } else if (app.pendientes > 0 || app.cola) {
     html = ico('nube') + '<span>Guardando…</span>'; clase = 'neutro';
   } else if (!online) {
     html = ico('sin-nube') + '<span>Sin señal</span>'; clase = 'aviso';
@@ -221,6 +263,8 @@ const RUTAS = [
   { re: /^#\/hoy\/(\d{4}-\d{2}-\d{2})$/, nav: 'hoy', vista: vistaHoy, params: (m) => ({ fecha: m[1] }) },
   { re: /^#\/j\/(\d{4}-\d{2}-\d{2})\/([^/?]+)(?:\?paso=(\w+))?$/, nav: 'hoy', vista: vistaJornada,
     params: (m) => ({ fecha: m[1], repartoId: decodeURIComponent(m[2]), paso: m[3] }) },
+  { re: /^#\/salida\/(\d{4}-\d{2}-\d{2})\/([^/?]+)$/, nav: 'hoy', vista: vistaSalida,
+    params: (m) => ({ fecha: m[1], repartoId: decodeURIComponent(m[2]) }) },
   { re: /^#\/stickers(?:\/(impresos|lotes|medida))?$/, nav: 'stickers', vista: vistaStickers, params: (m) => ({ pestana: m[1] }) },
   { re: /^#\/panel$/, nav: 'panel', vista: vistaPanel, params: () => ({}) },
   { re: /^#\/historial$/, nav: 'historial', vista: vistaHistorial, params: () => ({}) },
@@ -275,6 +319,15 @@ async function arrancar(store) {
   // Pide que el navegador no borre lo guardado en el equipo si le falta espacio.
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   navegar();
+  if (store.modo === 'firebase') {
+    // ¿Quedó algo sin enviar de la última vez que se usó?
+    app.cola = true;
+    store.db.waitForPendingWrites().catch(() => {}).then(() => { app.cola = false; pintarGuardado(); });
+    if (leerLocal(CLAVE_LECTOR)) app.codigosVivos();
+    app.resolverEscaneos();
+    window.addEventListener('online', () => setTimeout(() => app.resolverEscaneos(), 2000));
+    setInterval(() => app.resolverEscaneos(), 30000);
+  }
 }
 
 function mostrarErrorInicio(e) {

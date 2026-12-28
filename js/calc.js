@@ -6,7 +6,11 @@
 //
 // Una jornada guarda en `items` un objeto por producto:
 //   { pred, salida, recarga, vuelta, fact }   (cualquiera puede faltar = null)
-// y en `pasos` cuándo se confirmó cada etapa: { salida, vuelta, cierre }.
+// y en `pasos` cuándo pasó cada cosa: { lista, carga, salida, vuelta, cierre }.
+//   lista = se confirmó la carga programada · carga = se leyó el primer bidón
+//   salida = el camión salió (cargado con QR o a mano)
+// Cargando con QR, además: plan (lo que decía la lista), aMano (contado sin leer),
+// recQR y aManoRec (partes de la recarga). Ver js/carga.js.
 
 const n0 = (v) => (v == null ? 0 : Number(v) || 0);
 
@@ -96,6 +100,8 @@ export function totales(j) {
 export const ESTADOS = {
   pendiente: { label: 'Sin empezar',        tono: 'neutro', paso: 0 },
   borrador:  { label: 'Preparando salida',  tono: 'info',   paso: 0 },
+  lista:     { label: 'Lista para cargar',  tono: 'info',   paso: 0 },
+  cargando:  { label: 'Cargando',           tono: 'aviso',  paso: 0 },
   ruta:      { label: 'En la calle',        tono: 'info',   paso: 1 },
   vuelta:    { label: 'Falta el control',   tono: 'aviso',  paso: 3 },
   cerrada:   { label: 'Cerrada',            tono: 'bien',   paso: 3 }
@@ -107,6 +113,8 @@ export function estado(j) {
   if (p.cierre) return 'cerrada';
   if (p.vuelta) return 'vuelta';
   if (p.salida) return 'ruta';
+  if (p.carga) return 'cargando';
+  if (p.lista) return 'lista';
   return 'borrador';
 }
 

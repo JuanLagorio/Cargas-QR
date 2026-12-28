@@ -66,7 +66,7 @@ export async function datosHoja(app, fecha, repartoId, modo = 'carga') {
   await app.asegurarHistorial(fecha);
   const j = app.cache.get(jornadaId(fecha, repartoId));
   const items = (j && j.items) || {};
-  const confirmada = !!(j && j.pasos && j.pasos.salida);
+  const confirmada = !!(j && j.pasos && (j.pasos.salida || j.pasos.lista));
   const completa = modo === 'completa';
   const fija = confirmada || completa; // la Salida ya no cambia
 
@@ -83,7 +83,8 @@ export async function datosHoja(app, fecha, repartoId, modo = 'carga') {
   const preds = fija ? {} : predecirJornada(app.jornadas(), productos, repartoId, fecha, opts);
   const filas = productos.map((p) => {
     const it = items[p.id] || {};
-    let salida = it.salida;
+    // en la hoja de carga va lo que decía la lista, aunque después haya salido otra cosa
+    let salida = !completa && it.plan != null ? it.plan : it.salida;
     if (salida == null && !fija) salida = it.pred ?? (preds[p.id] ? preds[p.id].sugerido : null);
     if (salida == null && fija) salida = 0;
     const recarga = n0(it.recarga);
@@ -278,6 +279,6 @@ export function resumenHoja(h) {
   }
   if (h.sinDatos) return 'sin historial: Salida en blanco';
   const est = h.estado === 'cerrada' ? 'jornada ya cerrada'
-    : h.confirmada ? 'salida confirmada' : 'salida sugerida, todavía sin confirmar';
+    : h.confirmada ? 'carga confirmada' : 'carga sugerida, todavía sin confirmar';
   return fmt(h.tot.salida) + ' unidades · ' + h.conSalida + ' productos · ' + est;
 }

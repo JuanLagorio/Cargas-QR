@@ -108,19 +108,39 @@ export function pdfStickers(codigos, et, titulo) {
   return crearPDF(codigos.map((c) => disponerSticker(c, et)), { ancho: et.diametro, alto: et.diametro, titulo });
 }
 
+// Varios stickers por hoja A4, para probar con una impresora común.
+export function pdfHojaComun(codigos, et, titulo) {
+  const ancho = 210, alto = 297, celda = et.diametro + 3;
+  const cols = Math.floor((ancho - 16) / celda), filas = Math.floor((alto - 16) / celda);
+  const paginas = [];
+  codigos.forEach((c, i) => {
+    const n = i % (cols * filas);
+    if (n === 0) paginas.push({ rects: [], textos: [] });
+    const x = (ancho - cols * celda) / 2 + (n % cols) * celda + 1.5, y = (alto - filas * celda) / 2 + Math.floor(n / cols) * celda + 1.5;
+    const s = disponerSticker(c, { ...et, dx: 0, dy: 0 });
+    const p = paginas[paginas.length - 1];
+    s.rects.forEach((r) => p.rects.push({ ...r, x: r.x + x, y: r.y + y }));
+    s.textos.forEach((t) => p.textos.push({ ...t, x: t.x + x, y: t.y + y }));
+    anillo(et.diametro / 2, 90, 0.18).forEach((r) => p.rects.push({ ...r, x: r.x + x + et.diametro / 2, y: r.y + y + et.diametro / 2 }));
+  });
+  return crearPDF(paginas, { ancho, alto, titulo });
+}
+
+// Un círculo de puntitos, para cortar o para ver si está centrado.
+function anillo(radio, n, lado) {
+  return Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * 2 * Math.PI;
+    return { x: radio * Math.cos(a) - lado / 2, y: radio * Math.sin(a) - lado / 2, w: lado, h: lado };
+  });
+}
+
 // Para calibrar la impresora sin gastar códigos: el QR no dice un código válido.
 export const STICKER_PRUEBA = { codigo: 'PRUEBA', nombre: 'Prueba de medida', lote: 'X0', elaboracion: '' };
 
 // Con una línea finita a 1 mm del borde: si se ve entera, está bien centrado.
 export function pdfPrueba(et) {
   const s = disponerSticker(STICKER_PRUEBA, et);
-  const n = 180, r = et.diametro / 2 - 1, g = PUNTO * 2;
-  for (let i = 0; i < n; i++) {
-    const ang = (i / n) * 2 * Math.PI;
-    s.rects.push({
-      x: et.diametro / 2 + (Number(et.dx) || 0) + r * Math.cos(ang) - g / 2,
-      y: et.diametro / 2 + (Number(et.dy) || 0) + r * Math.sin(ang) - g / 2, w: g, h: g
-    });
-  }
+  const cx = et.diametro / 2 + (Number(et.dx) || 0), cy = et.diametro / 2 + (Number(et.dy) || 0);
+  anillo(et.diametro / 2 - 1, 180, PUNTO * 2).forEach((r) => s.rects.push({ ...r, x: r.x + cx, y: r.y + cy }));
   return crearPDF([s], { ancho: et.diametro, alto: et.diametro, titulo: 'Sticker de prueba' });
 }

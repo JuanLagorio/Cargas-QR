@@ -18,7 +18,7 @@ const PASOS = [
 ];
 
 const AYUDA = {
-  salida: 'La app sugiere cuánto cargar según lo que se vendió otros días iguales. Ajustá lo que haga falta y confirmá la salida.',
+  salida: 'La app sugiere cuánto cargar según lo que se vendió otros días iguales. Ajustá lo que haga falta y confirmá la carga.',
   recarga: 'Sumá lo que se agrega al camión por pedidos que la app no conocía: tocá +1 o +2 en cada producto.',
   vuelta: 'Anotá cuánto volvió de cada producto. Lo que quede vacío se toma como 0 (se vendió todo).',
   control: 'Lo vendido (salida + recarga − vuelta) tiene que coincidir con lo facturado. Las diferencias quedan marcadas.',
@@ -27,7 +27,7 @@ const AYUDA = {
 };
 
 function pasoInicial(e) {
-  return { pendiente: 'salida', borrador: 'salida', ruta: 'recarga', vuelta: 'control', cerrada: 'control' }[e];
+  return { pendiente: 'salida', borrador: 'salida', lista: 'salida', cargando: 'salida', ruta: 'recarga', vuelta: 'control', cerrada: 'control' }[e];
 }
 
 const ahoraISO = () => new Date().toISOString();
@@ -73,12 +73,17 @@ export async function render({ app, main, params, sigueVigente }) {
   // ── Lectura de valores ───────────────────────────────────────────────────
   const it = (pid) => (j && j.items && j.items[pid]) || {};
   const salidaConfirmada = () => !!(j && j.pasos && j.pasos.salida);
+  // La lista confirmada (el día antes) no es todavía la salida: el camión sale cuando se
+  // cierra la carga con QR o se confirma la salida a mano.
+  const listaConfirmada = () => !!(j && j.pasos && j.pasos.lista);
+  const cargando = () => estado(j) === 'cargando';
+  const enlaceQR = '#/salida/' + fecha + '/' + encodeURIComponent(repartoId);
   const vueltaConfirmada = () => !!(j && j.pasos && (j.pasos.vuelta || j.pasos.cierre));
   const cerrada = () => !!(j && j.pasos && j.pasos.cierre);
   // Después de confirmar, la salida y la vuelta quedan fijas (para no cambiarlas
   // de un toque sin querer); se corrigen con el botón Editar.
   const editando = { salida: false, vuelta: false };
-  const fija = (campo) => (campo === 'salida' && salidaConfirmada() && !editando.salida) ||
+  const fija = (campo) => (campo === 'salida' && (salidaConfirmada() || listaConfirmada() || cargando()) && !editando.salida) ||
     (campo === 'vuelta' && vueltaConfirmada() && !editando.vuelta);
   const sugerido = (pid) => (preds[pid] ? preds[pid].sugerido : null);
   function salidaMostrada(pid) {
@@ -119,6 +124,13 @@ export async function render({ app, main, params, sigueVigente }) {
     if (valor != null) valor = Math.max(0, Math.round(valor));
     j.items[pid] = { ...(j.items[pid] || {}), [campo]: valor };
     pend[pid] = { ...(pend[pid] || {}), [campo]: valor };
+    // recarga leída con QR: lo que se cambia acá es la parte a mano
+    const x = j.items[pid];
+    if (campo === 'recarga' && (x.recQR != null || x.aManoRec != null)) {
+      const aManoRec = Math.max(0, (valor || 0) - (x.recQR || 0));
+      x.aManoRec = aManoRec;
+      pend[pid].aManoRec = aManoRec;
+    }
     actualizarFila(pid);
     pintarPie();
     pintarCabecera();
@@ -220,6 +232,11 @@ export async function render({ app, main, params, sigueVigente }) {
       ayuda = editando[paso]
         ? 'Corregí lo que haga falta: se guarda solo. Al terminar tocá Listo.'
         : 'La ' + nombre + ' ya está confirmada. Para corregir algo, tocá Editar ' + nombre + ' (abajo).';
+    }
+    if (paso === 'salida' && !salidaConfirmada() && (listaConfirmada() || cargando())) {
+      ayuda = editando.salida ? 'Corregí la lista: se guarda sola. Al terminar tocá Listo.'
+        : cargando() ? 'El camión se está cargando. La salida queda confirmada al tocar Cerrar carga.'
+          : 'La lista está confirmada. Al cargar el camión, tocá Cargar con QR y leé los bidones.';
     }
     $('#ayuda').textContent = ayuda;
   }
@@ -347,7 +364,7 @@ export async function render({ app, main, params, sigueVigente }) {
       return;
     }
     let html = '';
-    if (paso === 'salida' && !salidaConfirmada()) html += avisoPrediccion();
+    if (paso === 'salida' && estado(j) !== 'lista' && !cargando() && !salidaConfirmada()) html += avisoPrediccion();
     if (paso === 'control') html += resumenControl();
     if (paso === 'grilla') {
       html += '<div class="tabla-scroll"><table class="tabla grilla"><thead><tr>' +
@@ -493,9 +510,19 @@ export async function render({ app, main, params, sigueVigente }) {
     if (paso === 'salida' || (paso === 'grilla' && !salidaConfirmada())) {
       let tot = 0, prods = 0;
       productos.forEach((p) => { const v = salidaMostrada(p.id) || 0; tot += v; if (v > 0) prods++; });
-      if (!salidaConfirmada()) {
+      if (!salidaConfirmada() && editando.salida) {
+        texto = 'Corrigiendo la lista · <b>' + fmt(tot) + '</b> unidades';
+        boton = '<button class="btn btn-primario" data-accion="listo-salida">' + ico('ok') + 'Listo</button>';
+      } else if (!salidaConfirmada() && paso === 'salida' && (listaConfirmada() || cargando())) {
+        texto = (cargando() ? 'Cargando · lista de <b>' : 'Lista confirmada · <b>') + fmt(tot) + '</b> unidades';
+        boton = '<button class="btn btn-sec" data-accion="editar-salida">' + ico('editar') + 'Editar lista</button>' +
+          (cargando() ? '' : '<button class="btn btn-sec" data-accion="confirmar-salida">Salió sin leer QR</button>') +
+          '<a class="btn btn-primario" href="' + enlaceQR + '">' + ico('qr') + (cargando() ? 'Seguir cargando' : 'Cargar con QR') + '</a>';
+      } else if (!salidaConfirmada()) {
         texto = '<b>' + fmt(tot) + '</b> unidades · ' + prods + ' productos';
-        boton = '<button class="btn btn-primario" data-accion="confirmar-salida">' + ico('ok') + 'Confirmar salida</button>';
+        boton = paso === 'salida'
+          ? '<button class="btn btn-primario" data-accion="confirmar-lista">' + ico('ok') + 'Confirmar la carga</button>'
+          : '<button class="btn btn-primario" data-accion="confirmar-salida">' + ico('ok') + 'Confirmar salida</button>';
       } else if (editando.salida) {
         texto = 'Corrigiendo la salida · <b>' + fmt(tot) + '</b> unidades';
         boton = '<button class="btn btn-primario" data-accion="listo-salida">' + ico('ok') + 'Listo</button>';
@@ -506,7 +533,8 @@ export async function render({ app, main, params, sigueVigente }) {
       }
     } else if (paso === 'recarga') {
       texto = 'Recarga: <b>' + fmtSigno(t.recarga) + '</b> unidades';
-      boton = '<button class="btn btn-sec" data-ir="vuelta">Ir a la vuelta' + ico('adelante') + '</button>';
+      boton = (salidaConfirmada() && !vueltaConfirmada() ? '<a class="btn btn-sec" href="' + enlaceQR + '">' + ico('qr') + 'Recarga con QR</a>' : '') +
+        '<button class="btn btn-sec" data-ir="vuelta">Ir a la vuelta' + ico('adelante') + '</button>';
     } else if (paso === 'vuelta' || (paso === 'grilla' && !vueltaConfirmada())) {
       const cargados = productos.filter((p) => cargado(it(p.id)) > 0);
       const contados = cargados.filter((p) => it(p.id).vuelta != null).length;
@@ -531,7 +559,7 @@ export async function render({ app, main, params, sigueVigente }) {
       if (cerrada()) boton = '<button class="btn btn-sec" data-accion="reabrir">Reabrir</button>';
       else if (vueltaConfirmada()) boton = '<button class="btn btn-primario" data-accion="cerrar">' + ico('candado') + 'Cerrar jornada</button>';
     }
-    const dos = (boton.match(/<button/g) || []).length > 1; // en el celular van abajo del texto
+    const dos = (boton.match(/class="btn /g) || []).length > 1; // en el celular van abajo del texto
     pie.innerHTML = '<div class="pie-in' + (dos ? ' pie-dos' : '') + '"><div class="pie-texto">' + texto + '</div><div class="pie-botones">' + boton + '</div></div>';
   }
 
@@ -576,13 +604,8 @@ export async function render({ app, main, params, sigueVigente }) {
   }
 
   // ── Acciones de cada paso ────────────────────────────────────────────────
-  async function confirmarSalida() {
-    let tot = 0, prods = 0;
-    productos.forEach((p) => { const v = salidaMostrada(p.id) || 0; tot += v; if (v > 0) prods++; });
-    const ok = await confirmar('Confirmar salida',
-      'Salen <b>' + fmt(tot) + '</b> unidades de ' + prods + ' productos. Si después hace falta corregir algo, se puede con <b>Editar salida</b>.',
-      'Confirmar salida');
-    if (!ok) return;
+  // Deja fijos los números de la lista (los sugeridos pasan a ser los elegidos).
+  function fijarSalida() {
     if (!j) crearBase();
     productos.forEach((p) => {
       if (it(p.id).salida == null) {
@@ -593,6 +616,29 @@ export async function render({ app, main, params, sigueVigente }) {
         }
       }
     });
+  }
+
+  const resumenSalida = () => {
+    const vs = productos.map((p) => salidaMostrada(p.id) || 0).filter((v) => v > 0);
+    return '<b>' + fmt(vs.reduce((a, v) => a + v, 0)) + '</b> unidades de ' + vs.length + ' productos';
+  };
+
+  async function confirmarLista() {
+    const ok = await confirmar('Confirmar la carga', 'La lista queda con ' + resumenSalida() + ', lista para imprimir y para cargar el camión con los QR. ' +
+      'Si después hace falta corregir algo, se puede con <b>Editar lista</b>.', 'Confirmar la carga');
+    if (!ok) return;
+    fijarSalida();
+    cambiarOtros({ pasos: { lista: ahoraISO() } });
+    await guardarAhora();
+    toast('Carga confirmada', 'bien');
+    pintarTodo();
+  }
+
+  // Sin leer los QR: el camión sale con lo que dice la lista.
+  async function confirmarSalida() {
+    const ok = await confirmar('Confirmar salida', 'Salen ' + resumenSalida() + ', <b>sin leer los QR</b>. Si después hace falta corregir algo, se puede con <b>Editar salida</b>.', 'Confirmar salida');
+    if (!ok) return;
+    fijarSalida();
     cambiarOtros({ pasos: { salida: ahoraISO() } });
     await guardarAhora();
     toast('Salida confirmada', 'bien');
@@ -639,6 +685,7 @@ export async function render({ app, main, params, sigueVigente }) {
 
   // Corregir la salida o la vuelta ya confirmadas. Si la jornada está cerrada, primero se reabre.
   async function editar(campo) {
+    if (campo === 'salida' && j.salidaQR && !vueltaConfirmada()) { location.hash = enlaceQR; return; } // se corrige donde se leyó
     if (cerrada()) {
       const ok = await confirmar('Editar ' + campo,
         'La jornada está cerrada. Para corregir la ' + campo + ' se reabre; cuando termines, cerrala de nuevo desde <b>Control</b>.',
@@ -654,7 +701,7 @@ export async function render({ app, main, params, sigueVigente }) {
   async function listo(campo) {
     editando[campo] = false;
     await guardarAhora();
-    toast(campo === 'salida' ? 'Salida corregida' : 'Vuelta corregida', 'bien');
+    toast(campo === 'vuelta' ? 'Vuelta corregida' : salidaConfirmada() ? 'Salida corregida' : 'Lista corregida', 'bien');
     pintarTodo();
   }
 
@@ -668,13 +715,14 @@ export async function render({ app, main, params, sigueVigente }) {
       : salidaConfirmada() ? ' Ya tiene la salida confirmada (' + fmt(t.salida) + ' unidades).' : '';
     const ok = await confirmar('Borrar planilla',
       'Se borra toda la planilla de <b>' + esc(reparto.nombre) + '</b> del ' + esc(fechaLarga(fecha)) +
-      ': salida, recarga, vuelta, datos del reparto y notas.' + aviso +
+      ': salida, recarga, vuelta, datos del reparto y notas. Los bidones leídos vuelven a quedar en planta.' + aviso +
       ' Queda como si no se hubiera abierto. <b>No se puede deshacer.</b>',
       'Borrar planilla');
     if (!ok) return;
     borrada = true;
     dejarDeEscuchar && dejarDeEscuchar();
     olvidarPlanilla();
+    app.store.stickers.getMovimientos(id).then((m) => app.store.stickers.sacar(m)).catch((e) => console.error(e));
     app.borrar(id); // sin esperar: sin señal se borra cuando vuelve internet
     toast('Planilla borrada', 'bien');
     location.hash = fecha === hoyISO() ? '#/' : '#/hoy/' + fecha;
@@ -760,7 +808,8 @@ export async function render({ app, main, params, sigueVigente }) {
       return;
     }
     const a = t.dataset.accion;
-    if (a === 'confirmar-salida') confirmarSalida();
+    if (a === 'confirmar-lista') confirmarLista();
+    else if (a === 'confirmar-salida') confirmarSalida();
     else if (a === 'confirmar-vuelta') confirmarVuelta();
     else if (a === 'cerrar') cerrarJornada();
     else if (a === 'reabrir') reabrir();

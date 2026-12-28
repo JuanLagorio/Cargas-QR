@@ -87,11 +87,24 @@ export function armarImpresion({ pedido, ultimoCodigo, lote, prefijo, usuario, a
   };
 }
 
-// Un renglón del historial. El id fijo evita anotar dos veces lo mismo.
+// Un renglón del historial. El id fijo evita anotar dos veces lo mismo; reimprimir y
+// sacar de un camión sí pueden pasar más de una vez.
 export function movimiento(c, tipo, usuario, ahora) {
   return {
-    id: c.codigo + '_' + tipo + (tipo === 'reimpresion' ? '_' + Date.parse(ahora).toString(36) : ''),
+    id: c.codigo + '_' + tipo + (['reimpresion', 'sacado'].includes(tipo) ? '_' + Date.parse(ahora).toString(36) : ''),
     codigo: c.codigo, tipo, productoId: c.productoId, lote: c.lote, cargaId: c.cargaId || null, cuando: ahora, usuario
+  };
+}
+
+// Un bidón leído al cargar el camión. Id fijo por código y carga: leerlo de nuevo, o
+// desde otra tablet, no suma otro.
+//  paso: 'salida' o 'recarga' · antes: cómo estaba, para poder deshacerlo
+export function movimientoCarga({ codigo, c, cargaId, paso, anomalia, usuario, ahora }) {
+  return {
+    id: codigo + '_carga_' + cargaId, codigo, tipo: 'carga', paso, cargaId, cuando: ahora, usuario,
+    productoId: c ? c.productoId : null, nombre: c ? c.nombre : '', lote: c ? c.lote : '',
+    antes: c ? { estado: c.estado, cargaId: c.cargaId || null } : null,
+    ...(anomalia ? { anomalia } : {}), ...(c ? {} : { porConfirmar: true })
   };
 }
 

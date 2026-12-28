@@ -3,14 +3,21 @@ import { hoyISO, sumarDias, proximoDia, fechaLarga, fechaCorta, capitalizar, esc
 import { estado, totales, controlFacturacion, ESTADOS } from '../calc.js';
 import { leerCodigoCarga } from '../qr.js';
 import { ico, toast, dialogo, pildoraEstado, pildoraControl } from '../ui.js';
+import { escucharLector, sonar } from '../lector.js';
 
-const ACCION = {
-  pendiente: 'Armar la carga',
-  borrador: 'Seguir armando la carga',
-  ruta: 'Recarga y vuelta',
-  vuelta: 'Hacer el control',
-  cerrada: 'Ver planilla'
-};
+// Botones de cada tarjeta: [texto, pantalla, ícono]. El primero es el principal.
+//  'j' = la planilla (la lista, la vuelta y el control) · 'salida' = cargar leyendo los QR
+function acciones(e, futura) {
+  const lista = { pendiente: 'Armar la carga', borrador: 'Seguir armando la carga', lista: 'Ver la lista', cargando: 'Ver la lista' }[e];
+  if (lista) {
+    const planilla = [lista, 'j', 'editar'];
+    const cargar = [e === 'cargando' ? 'Seguir cargando' : 'Cargar con QR', 'salida', 'qr'];
+    if (!futura) return [cargar, planilla];
+    return e === 'cargando' ? [cargar, planilla] : e === 'lista' ? [planilla, cargar] : [planilla];
+  }
+  if (e === 'ruta') return [['Recarga y vuelta', 'j'], ['Recarga con QR', 'salida', 'qr']];
+  return [[e === 'vuelta' ? 'Hacer el control' : 'Ver planilla', 'j']];
+}
 
 function pasos(j) {
   const p = (j && j.pasos) || {};
@@ -31,7 +38,7 @@ function tarjeta(app, r, fecha) {
   const e = estado(j);
   const t = totales(j);
   const ctrl = controlFacturacion(j);
-  const href = '#/j/' + fecha + '/' + encodeURIComponent(r.id);
+  const plan = Object.values((j && j.items) || {}).reduce((a, x) => a + (Number(x && x.salida) || 0), 0);
   const cifras = j && j.pasos && j.pasos.salida
     ? '<dl class="cifras">' +
         '<div><dt>Salió</dt><dd>' + fmt(t.salida) + '</dd></div>' +
@@ -41,17 +48,24 @@ function tarjeta(app, r, fecha) {
       '</dl>'
     : '<p class="sutil">' + (e === 'pendiente'
       ? 'La carga sugerida para ' + (fecha === hoyISO() ? 'hoy' : 'ese día') + ' ya está lista para revisar.'
-      : 'Salida sin confirmar todavía.') + '</p>';
-  const primario = e !== 'cerrada';
+      : e === 'lista' ? 'La lista está confirmada: <b>' + fmt(plan) + '</b> unidades.'
+        : e === 'cargando' ? 'Se está cargando el camión.' : 'La lista todavía está sin confirmar.') + '</p>';
   return '<article class="tarjeta reparto">' +
     '<div class="reparto-cab">' +
       '<h3>' + ico('camion') + esc(r.nombre) + '</h3>' + pildoraEstado(e) +
     '</div>' +
     pasos(j) + cifras +
     (t.contada && app.conFacturacion() ? '<div class="reparto-control">' + pildoraControl(ctrl) + '</div>' : '') +
-    '<a class="btn ' + (primario ? 'btn-primario' : 'btn-sec') + ' btn-ancho" href="' + href + '">' +
-      ACCION[e] + ico('adelante') + '</a>' +
+    acciones(e, fecha > hoyISO()).map(([texto, donde, icono], i) =>
+      '<a class="btn ' + (i === 0 && e !== 'cerrada' ? 'btn-primario' : 'btn-sec') + ' btn-ancho" href="#/' + donde + '/' + fecha + '/' + encodeURIComponent(r.id) + '">' +
+      (icono ? ico(icono) : '') + texto + (icono ? '' : ico('adelante')) + '</a>').join('') +
   '</article>';
+}
+
+// La hoja abre la carga para leer los bidones; si el camión ya salió, la planilla.
+function abrirCarga(app, c) {
+  const e = estado(app.cache.get(jornadaId(c.fecha, c.repartoId)));
+  location.hash = '#/' + (['ruta', 'vuelta', 'cerrada'].includes(e) ? 'j' : 'salida') + '/' + c.fecha + '/' + encodeURIComponent(c.repartoId);
 }
 
 // Abre una carga leyendo el QR de la hoja impresa (el lector escribe el código y
@@ -75,7 +89,7 @@ async function abrirPorCodigo(app) {
     if (await espera !== 'abrir') return;
     texto = inp.value.trim();
     const c = leerCodigoCarga(texto, app.config.repartos);
-    if (c) { location.hash = '#/j/' + c.fecha + '/' + encodeURIComponent(c.repartoId); return; }
+    if (c) { abrirCarga(app, c); return; }
     toast('Ese código no es de una hoja de carga', 'mal');
   }
 }
@@ -133,5 +147,13 @@ export async function render({ app, main, params }) {
   const inp = document.getElementById('hoy-fecha');
   inp.addEventListener('change', () => {
     if (inp.value) location.hash = inp.value === hoy ? '#/' : '#/hoy/' + inp.value;
+  });
+
+  // Con el lector alcanza con leer la hoja: no hace falta tocar nada.
+  return escucharLector((texto) => {
+    const c = leerCodigoCarga(texto, app.config.repartos);
+    if (c) { sonar('ok'); abrirCarga(app, c); return; }
+    sonar('alerta');
+    toast('Primero abrí una carga: leé el QR de la hoja o tocá Cargar con QR', 'mal');
   });
 }

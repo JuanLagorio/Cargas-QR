@@ -257,7 +257,8 @@ input.corto { width: 90px; }
   background: rgba(255,255,255,.14); color: #fff; white-space: nowrap;
 }
 .estado-guardado .ico { width: 16px; height: 16px; }
-.estado-guardado.aviso { background: var(--amarillo); color: #2A1512; }
+.estado-guardado.aviso { background: var(--amarillo); color: #2A1512; margin: 0 0 0 auto; padding: 5px 10px; border-radius: 999px; font-size: .8rem; align-items: center; flex-wrap: nowrap; }
+.estado-guardado.aviso > .ico { color: inherit; margin: 0; }
 .estado-guardado.mal { background: #fff; color: var(--rojo); }
 
 .aviso-prueba {
@@ -674,6 +675,58 @@ input.corto { width: 90px; }
 .agregar-prod { padding-top: 12px; border-top: 1px dashed var(--linea); }
 .ajustes .bloque > .btn, .ajustes .bloque > .campo { margin-top: 8px; }
 .ajustes .bloque > .campo { margin-bottom: 10px; }
+
+/* ── Cargar con QR ────────────────────────────────────────────────────── */
+.campo-lector { position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; pointer-events: none; }
+.sa-fijo { position: sticky; top: calc(var(--barra-h) + env(safe-area-inset-top) + 3px); z-index: 30; background: var(--papel); padding: 8px 0; margin-bottom: 8px; }
+.sa-video video { display: block; width: 100%; max-width: 460px; max-height: 34vh; object-fit: cover; margin: 0 auto 8px; border-radius: 14px; background: #000; }
+.sa-ultimo {
+  display: flex; align-items: center; gap: 14px; min-height: 96px; padding: 14px 18px; border-radius: 16px;
+  border: 2px solid var(--linea); background: var(--superficie); font-size: 1rem;
+}
+.sa-ultimo > .ico { width: 40px; height: 40px; }
+.sa-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sa-tit { font-family: var(--f-titulo); font-size: 1.35rem; line-height: 1.15; }
+.sa-cuenta { font-size: 2.1rem; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Colores plenos, iguales en claro y oscuro: se tienen que ver de lejos */
+.sa-ok { background: #11683F; border-color: #11683F; color: #fff; }
+.sa-alerta { background: #C4161D; border-color: #C4161D; color: #fff; }
+.sa-repetido { background: #FFC629; border-color: #FFC629; color: #2A1512; }
+.sa-ultimo .btn-sec { background: #fff; color: #2A1512; border-color: #fff; white-space: normal; }
+.sa-destello { animation: destello .35s ease-out; }
+@keyframes destello { from { filter: brightness(1.7); transform: scale(1.015); } to { filter: none; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .sa-destello { animation: none; } }
+.sa-grupo { margin: 18px 0 8px; font-size: 1rem; }
+.sa-fila {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px 14px;
+  padding: 9px 12px; border-top: 1px solid var(--linea);
+}
+.sa-fila:first-child { border-top: 0; }
+.sa-nombre { display: flex; flex-direction: column; min-width: 0; }
+.sa-num { display: flex; align-items: center; gap: 5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sa-num b { font-size: 1.45rem; }
+.sa-num .sutil { white-space: pre; }
+.sa-completa { background: var(--bien-fondo); }
+.sa-completa .sa-num, .sa-completa .sa-num .sutil { color: var(--bien); }
+.sa-demas .sa-num b { color: var(--aviso); }
+.sa-mano { display: flex; align-items: center; gap: 6px; }
+.sa-abrir { border: 0; background: none; color: var(--gris); min-height: 40px; font-weight: 700; }
+.sa-otro { margin-top: 12px; }
+.sa-leidos > summary, .sa-revisar > summary { cursor: pointer; }
+.sa-leidos > summary h2, .sa-revisar > summary h2 { display: inline-flex; font-size: 1rem; }
+.sa-revisar { margin-top: 0; border-color: var(--mal-marca); }
+.sa-revisar h2 { color: var(--mal); }
+.sa-codigos { list-style: none; margin: 10px 0 0; padding: 0; max-height: 420px; overflow-y: auto; }
+.sa-codigos li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 2px; border-top: 1px solid var(--linea-suave); }
+@media (max-width: 640px) {
+  .sa-ultimo { min-height: 84px; padding: 10px 14px; gap: 10px; flex-wrap: wrap; }
+  .sa-ultimo > .ico { width: 30px; height: 30px; }
+  .sa-tit { font-size: 1.12rem; }
+  .sa-cuenta { font-size: 1.6rem; }
+  .sa-ultimo .btn { width: 100%; }
+  .sa-fila { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .sa-mano, .sa-abrir { grid-column: 1 / -1; justify-content: flex-end; justify-self: end; }
+}
 
 /* ── Stickers ─────────────────────────────────────────────────────────── */
 .segmentado a { display: inline-flex; align-items: center; min-height: 38px; padding: 0 14px; border-radius: 9px; font-weight: 700; font-size: .9rem; color: var(--tinta-2); text-decoration: none; }

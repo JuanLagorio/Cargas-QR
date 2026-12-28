@@ -3,7 +3,7 @@ import { hoyISO, esc, normalizar, plural, fechaCorta, capitalizar, aISO } from '
 import { ico, toast, confirmar, miniatura, nombreProducto, pildora } from '../ui.js';
 import { ordenarProductos, llevaSticker } from '../catalogo.js';
 import { ESTADOS_CODIGO, MAX_POR_VEZ, PREFIJO_PRUEBA, opcionesLote, limpiarLetra, nombreLote, leerCodigo, sePuedeAnular, formatoCodigo } from '../codigos.js';
-import { stickerSVG, pdfStickers, pdfPrueba, STICKER_PRUEBA } from '../sticker.js';
+import { stickerSVG, pdfStickers, pdfHojaComun, pdfPrueba, STICKER_PRUEBA } from '../sticker.js';
 
 const PESTANAS = [['imprimir', 'Imprimir', '#/stickers'], ['impresos', 'Impresos', '#/stickers/impresos'],
   ['lotes', 'Lotes', '#/stickers/lotes'], ['medida', 'Medida', '#/stickers/medida']];
@@ -47,10 +47,14 @@ export async function render({ app, main, params, sigueVigente }) {
   const nombreCompleto = (p) => p.nombre + (p.medida ? ' ' + p.medida : '');
   const nombreSticker = (p) => ((lotes[p.id] || {}).corto || '').trim() || nombreCompleto(p);
 
-  function linkPDF(codigos, titulo, texto, clase = 'btn-primario') {
-    const url = URL.createObjectURL(new Blob([pdfStickers(codigos, app.config.etiqueta, titulo)], { type: 'application/pdf' }));
-    urls.push(url);
-    return '<a class="btn ' + clase + '" href="' + url + '" target="_blank" rel="noopener">' + ico('imprimir') + esc(texto) + '</a>';
+  // Dos PDF: el de la impresora de stickers y uno en hoja A4, para probar sin ella.
+  function linkPDF(codigos, titulo, texto) {
+    const enlace = (hacer, t, clase) => {
+      const url = URL.createObjectURL(new Blob([hacer(codigos, app.config.etiqueta, titulo)], { type: 'application/pdf' }));
+      urls.push(url);
+      return '<a class="btn ' + clase + '" href="' + url + '" target="_blank" rel="noopener">' + ico('imprimir') + esc(t) + '</a>';
+    };
+    return '<div class="form-linea">' + enlace(pdfStickers, texto, 'btn-primario') + enlace(pdfHojaComun, 'En hoja común (A4)', 'btn-sec') + '</div>';
   }
   const comoImprimir = () => '<p class="sutil">Al imprimir elegí la impresora de stickers, papel de ' + app.config.etiqueta.diametro + ' × ' + app.config.etiqueta.diametro +
     ' mm, <b>escala 100 %</b> y sin márgenes.</p>';

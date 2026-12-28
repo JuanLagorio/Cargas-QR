@@ -5,7 +5,7 @@ import {
 } from '../js/codigos.js';
 import { StickersLocal } from '../js/store-stickers.js';
 import { productosIniciales, llevaSticker } from '../js/catalogo.js';
-import { disponerSticker, pdfStickers, pdfPrueba } from '../js/sticker.js';
+import { disponerSticker, pdfStickers, pdfPrueba, pdfHojaComun } from '../js/sticker.js';
 import { anchoTexto } from '../js/pdf.js';
 import { completarConfig } from '../js/store.js';
 import { juntarConfig } from '../js/viejo.js';
@@ -79,10 +79,19 @@ test('modo prueba: usa PR, sigue desde el 36 y no repite aunque se toque dos vec
   assert.deepEqual([i1.desde, i1.hasta], ['PR000036', 'PR000038']);
   const otraVez = await s.crear(pedido());
   assert.equal(otraVez.desde, 'PR000036');
-  assert.equal((await s.getImpresiones()).length, 1);
+  assert.equal((await s.getImpresiones()).filter((i) => i.lote === 'H125').length, 1);
   const i2 = await s.crear(pedido({ id: 'i2', continua: true, cantidad: 2 }));
   assert.equal(i2.desde, 'PR000039');
   assert.equal((await s.getCodigos({ lote: 'H125' })).length, 5);
+});
+
+test('modo prueba: los 35 PR que ya están en papel existen, en planta', async () => {
+  const s = nuevo();
+  const cs = (await Promise.all((await s.getImpresiones()).map((i) => s.getCodigos({ impresionId: i.id })))).flat();
+  assert.equal(cs.length, 35);
+  assert.equal(new Set(cs.map((c) => c.codigo)).size, 35);
+  assert.ok(cs.every((c) => c.estado === 'EN_PLANTA' && c.codigo <= 'PR000035'));
+  assert.deepEqual(await s.getLotes(), {}); // sin inventar letras de lote
 });
 
 test('anular: solo lo que está en planta, y queda en el historial', async () => {
@@ -136,5 +145,7 @@ test('PDF: una página por sticker, del tamaño justo, con el índice bien armad
   assert.equal(t.slice(desde, desde + 4), 'xref');
   [...t.slice(desde).matchAll(/(\d{10}) 00000 n/g)].forEach((m, i) =>
     assert.ok(t.startsWith((i + 1) + ' 0 obj', Number(m[1])), 'objeto ' + (i + 1)));
+  const hoja = Buffer.from(pdfHojaComun(Array.from({ length: 36 }, (_, i) => ({ ...codigos[0], codigo: formatoCodigo('DS', i + 1) })), { diametro: 35, dx: 0, dy: 0 }, 'x')).toString('latin1');
+  assert.equal(hoja.match(/\/Type \/Page /g).length, 2); // 35 por hoja A4
   assert.match(Buffer.from(pdfPrueba({ diametro: 35, dx: 0, dy: 0 })).toString('latin1'), /PRUEBA/);
 });
