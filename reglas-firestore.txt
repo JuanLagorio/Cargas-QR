@@ -1,0 +1,18 @@
+Reglas para AGREGAR en Firebase Console → Firestore Database → Reglas.
+
+Van dentro de  match /databases/{database}/documents { … } , al final, antes de
+la última llave. No se borra ni se cambia ninguna de las que ya están.
+
+Cambiá el email por el de la cuenta con la que entrás al programa de cargas.
+
+    // Cargas QR (programa nuevo, a prueba): solo las colecciones que empiezan con "qr_"
+    function puedeQr() {
+      return request.auth != null &&
+        request.auth.token.email in ['EMAIL@ejemplo.com'];
+    }
+    match /{coleccion}/{documento=**} {
+      allow read, write: if coleccion.matches('qr_.*') && puedeQr();
+    }
+
+Este bloque sirve también para las etapas que vienen: no hay que volver a tocar
+las reglas cada vez que se agrega una colección "qr_".

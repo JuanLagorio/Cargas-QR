@@ -1,0 +1,6 @@
+node_modules/
+.gstack/
+.DS_Store
+Thumbs.db
+# Secretos: nunca a GitHub
+.env*

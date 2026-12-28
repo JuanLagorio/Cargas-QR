@@ -1,0 +1,10 @@
+{
+  "name": "cargas-qr",
+  "private": true,
+  "description": "Doña Sol – cargas de reparto con predicción y control por QR",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\"",
+    "start": "npx --yes http-server -p 8766 -c-1 ."
+  }
+}
