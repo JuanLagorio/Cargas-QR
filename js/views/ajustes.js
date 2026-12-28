@@ -1,6 +1,6 @@
 // ── Ajustes: repartos, productos, predicción, importar / exportar ──────────
 import { esc, normalizar, idAleatorio, hoyISO, fmt, fechaCorta, capitalizar, plural } from '../util.js';
-import { CATEGORIAS } from '../catalogo.js';
+import { CATEGORIAS, llevaSticker } from '../catalogo.js';
 import { leerHistorialCSV, aCSV } from '../importar.js';
 import { generarDemo } from '../demo.js';
 import { prepararTraida } from '../viejo.js';
@@ -54,7 +54,7 @@ export async function render({ app, main }) {
     const sinFoto = cfg.productos.filter((p) => !p.foto).length;
     return (sinFoto ? '<p class="aviso">' + ico('info') + '<span><b>' + plural(sinFoto, 'producto no tiene', 'productos no tienen') + ' foto.</b> ' +
         'Tocá el cuadradito de la foto para sacarle una con la tablet o elegir una imagen.</span></p>' : '') +
-      '<div class="tabla-scroll"><table class="tabla tabla-ajustes"><thead><tr><th scope="col">Foto</th><th scope="col">Activo</th><th scope="col">Código</th><th scope="col">Nombre</th><th scope="col">Medida</th><th scope="col">Categoría</th></tr></thead><tbody>' +
+      '<div class="tabla-scroll"><table class="tabla tabla-ajustes"><thead><tr><th scope="col">Foto</th><th scope="col">Activo</th><th scope="col">Sticker</th><th scope="col">Código</th><th scope="col">Nombre</th><th scope="col">Medida</th><th scope="col">Categoría</th></tr></thead><tbody>' +
       cfg.productos.map((p, i) =>
         '<tr data-prod="' + i + '">' +
           '<td><label class="foto-editar' + (p.foto ? '' : ' sin-foto') + '" title="' + (p.foto ? 'Cambiar la foto' : 'Ponerle foto') + '">' +
@@ -63,6 +63,7 @@ export async function render({ app, main }) {
           '</label>' +
           (p.foto ? '<button type="button" class="btn-link chico" data-quitar-foto="' + i + '">Quitar</button>' : '') + '</td>' +
           '<td><input type="checkbox" data-campo="activo"' + (p.activo !== false ? ' checked' : '') + ' aria-label="Activo" /></td>' +
+          '<td><input type="checkbox" data-campo="sticker"' + (llevaSticker(p) ? ' checked' : '') + ' aria-label="Lleva sticker" /></td>' +
           '<td class="num sutil">' + esc(p.codigo || '') + '</td>' +
           '<td><input type="text" data-campo="nombre" value="' + esc(p.nombre) + '" aria-label="Nombre" /></td>' +
           '<td><input type="text" data-campo="medida" value="' + esc(p.medida || '') + '" class="corto" aria-label="Medida" /></td>' +
@@ -157,7 +158,7 @@ export async function render({ app, main }) {
       '</section>' +
 
       '<section class="bloque"><h2>Productos</h2>' +
-        '<p class="sutil">Desactivá los que no salen en reparto (no se borran: el historial queda). Conviene que los nombres sean como en la planilla de papel, así se importa el historial sin problemas.</p>' +
+        '<p class="sutil">Desactivá los que no salen en reparto (no se borran: el historial queda). Con <b>Sticker</b> marcado, el producto aparece para imprimirle QR. Conviene que los nombres sean como en la planilla de papel, así se importa el historial sin problemas.</p>' +
         '<div id="lista-productos">' + htmlProductos() + '</div>' +
         '<div class="form-linea agregar-prod">' +
           '<label class="campo"><span>Nombre</span><input type="text" id="np-nombre" placeholder="Ej.: Lavandina" /></label>' +
@@ -246,6 +247,7 @@ export async function render({ app, main }) {
     const prod = t.closest('[data-prod]');
     if (rep && t.dataset.campo === 'activo') { cfg.repartos[rep.dataset.rep].activo = t.checked; marcarSucio(); }
     if (prod && t.dataset.campo === 'activo') { cfg.productos[prod.dataset.prod].activo = t.checked; marcarSucio(); }
+    if (prod && t.dataset.campo === 'sticker') { cfg.productos[prod.dataset.prod].sticker = t.checked; marcarSucio(); }
     if (prod && t.dataset.campo === 'cat') { cfg.productos[prod.dataset.prod].cat = t.value; marcarSucio(); }
     if (t.id === 'cfg-semanas') { cfg.prediccion.semanas = Number(t.value); marcarSucio(); }
     if (t.id === 'cfg-margen') { cfg.prediccion.margen = Number(t.value); marcarSucio(); }

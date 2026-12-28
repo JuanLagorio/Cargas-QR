@@ -17,3 +17,8 @@ export const NOMBRE_APP = 'qr';
 
 export const COLECCION_CONFIG = 'qr_config';
 export const COLECCION_JORNADAS = 'qr_cargas';
+export const COLECCION_CODIGOS = 'qr_codigos';         // un documento por sticker
+export const COLECCION_MOVIMIENTOS = 'qr_movimientos'; // el historial de cada sticker
+export const COLECCION_IMPRESIONES = 'qr_impresiones'; // cada tanda impresa
+export const COLECCION_LOTES = 'qr_lotes';             // letra y último número de cada producto
+export const COLECCION_CONTADORES = 'qr_contadores';   // último código usado

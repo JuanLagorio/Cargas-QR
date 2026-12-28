@@ -11,6 +11,7 @@ import * as vistaJornada from './views/jornada.js';
 import * as vistaPanel from './views/panel.js';
 import * as vistaHistorial from './views/historial.js';
 import * as vistaAjustes from './views/ajustes.js';
+import * as vistaStickers from './views/stickers.js';
 
 const CLAVE_MODO = 'donasol_qr_modo';
 const $ = (id) => document.getElementById(id);
@@ -220,6 +221,7 @@ const RUTAS = [
   { re: /^#\/hoy\/(\d{4}-\d{2}-\d{2})$/, nav: 'hoy', vista: vistaHoy, params: (m) => ({ fecha: m[1] }) },
   { re: /^#\/j\/(\d{4}-\d{2}-\d{2})\/([^/?]+)(?:\?paso=(\w+))?$/, nav: 'hoy', vista: vistaJornada,
     params: (m) => ({ fecha: m[1], repartoId: decodeURIComponent(m[2]), paso: m[3] }) },
+  { re: /^#\/stickers(?:\/(impresos|lotes|medida))?$/, nav: 'stickers', vista: vistaStickers, params: (m) => ({ pestana: m[1] }) },
   { re: /^#\/panel$/, nav: 'panel', vista: vistaPanel, params: () => ({}) },
   { re: /^#\/historial$/, nav: 'historial', vista: vistaHistorial, params: () => ({}) },
   { re: /^#\/ajustes$/, nav: 'ajustes', vista: vistaAjustes, params: () => ({}) }

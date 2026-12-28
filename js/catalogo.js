@@ -102,6 +102,12 @@ export function productosIniciales() {
   }));
 }
 
+// ¿Se le pueden imprimir stickers? Todos los productos, menos los envases vacíos,
+// salvo que en Ajustes se haya elegido otra cosa.
+export function llevaSticker(p) {
+  return p.sticker == null ? !/^envase/i.test(String(p.nombre || '').trim()) : p.sticker === true;
+}
+
 // Orden de la lista: el de la grilla de papel.
 export function ordenarProductos(productos) {
   return productos.slice().sort((a, b) => (a.orden ?? 9999) - (b.orden ?? 9999));
@@ -122,6 +128,8 @@ export function configInicial() {
     },
     // Comparar lo vendido con lo facturado en el paso de control.
     // Apagado por ahora: se prende desde Ajustes cuando se quiera usar.
-    facturacion: false
+    facturacion: false,
+    // Medida del sticker, en mm. dx / dy corren la impresión si sale descentrada.
+    etiqueta: { diametro: 35, dx: 0, dy: 0 }
   };
 }

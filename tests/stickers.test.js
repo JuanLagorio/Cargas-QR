@@ -1,0 +1,140 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  formatoCodigo, leerCodigo, limpiarLetra, opcionesLote, armarImpresion, MAX_POR_VEZ
+} from '../js/codigos.js';
+import { StickersLocal } from '../js/store-stickers.js';
+import { productosIniciales, llevaSticker } from '../js/catalogo.js';
+import { disponerSticker, pdfStickers, pdfPrueba } from '../js/sticker.js';
+import { anchoTexto } from '../js/pdf.js';
+import { completarConfig } from '../js/store.js';
+import { juntarConfig } from '../js/viejo.js';
+import { tramosQR } from '../js/qr.js';
+
+const hipo = { id: 'c4', codigo: '4' };
+const pedido = (x = {}) => ({ id: 'i1', producto: hipo, nombre: 'Hipoclorito 10L', letra: 'H', numero: 125, continua: false, elaboracion: '2026-12-28', cantidad: 3, ...x });
+const nuevo = () => {
+  const store = { datos: {}, usuario: 'prueba', persistir() {} };
+  return new StickersLocal(store);
+};
+
+test('códigos: 6 dígitos, y uno más si se pasa de 999999', () => {
+  assert.equal(formatoCodigo('DS', 1), 'DS000001');
+  assert.equal(formatoCodigo('DS', 1000000), 'DS1000000');
+  assert.equal(leerCodigo(' ds000123\n'), 'DS000123');
+  assert.equal(leerCodigo('pr 7'), 'PR000007');
+  ['H125', 'CARGA20261229R1', 'DS', 'DS0', 'PRUEBA', '', null].forEach((x) => assert.equal(leerCodigo(x), null, String(x)));
+});
+
+test('todos los productos pueden llevar sticker, menos los envases', () => {
+  const sin = productosIniciales().filter((p) => !llevaSticker(p));
+  assert.deepEqual(sin.map((p) => p.codigo), ['18']);
+  assert.equal(llevaSticker({ nombre: 'Paños', sticker: false }), false);
+  assert.equal(llevaSticker({ nombre: 'Envases', sticker: true }), true);
+});
+
+test('traer los datos del programa actual no pierde lo elegido acá', () => {
+  const propia = completarConfig(null);
+  propia.productos.find((p) => p.id === 'c37').sticker = false;
+  propia.etiqueta = { diametro: 40, dx: 1, dy: 0 };
+  const junta = completarConfig(juntarConfig(propia, completarConfig(null)));
+  assert.equal(junta.productos.find((p) => p.id === 'c37').sticker, false);
+  assert.deepEqual(junta.etiqueta, { diametro: 40, dx: 1, dy: 0 });
+});
+
+test('lote: sugiere el siguiente y seguir con el último', () => {
+  assert.equal(opcionesLote(null), null);
+  assert.equal(opcionesLote({ corto: 'x' }), null);
+  const o = opcionesLote({ letra: 'H', ultimo: 125, elaboracion: '2026-12-20' });
+  assert.equal(o.nuevo.nombre, 'H126');
+  assert.equal(o.seguir.nombre, 'H125');
+  assert.equal(o.seguir.elaboracion, '2026-12-20');
+  assert.equal(opcionesLote({ letra: 'H', ultimo: 0 }).seguir, null);
+  assert.equal(limpiarLetra(' h1 '), 'H');
+});
+
+test('imprimir asigna: códigos seguidos, EN_PLANTA, con su lote y su historial', () => {
+  const a = armarImpresion({ pedido: pedido(), ultimoCodigo: 41, lote: null, prefijo: 'DS', usuario: 'u', ahora: '2026-12-28T10:00:00.000Z' });
+  assert.deepEqual(a.codigos.map((c) => c.codigo), ['DS000042', 'DS000043', 'DS000044']);
+  assert.ok(a.codigos.every((c) => c.estado === 'EN_PLANTA' && c.lote === 'H125' && c.productoCodigo === '4'));
+  assert.deepEqual(a.movimientos.map((m) => m.id), ['DS000042_impresion', 'DS000043_impresion', 'DS000044_impresion']);
+  assert.equal(a.ultimoCodigo, 44);
+  assert.equal(a.lote.ultimo, 125);
+  assert.ok(MAX_POR_VEZ * 2 + 3 <= 500);
+});
+
+test('no deja cantidades raras ni un lote que ya cambió en otro equipo', () => {
+  const armar = (p, lote) => () => armarImpresion({ pedido: pedido(p), ultimoCodigo: 0, lote, prefijo: 'DS', usuario: 'u', ahora: '2026-12-28T10:00:00.000Z' });
+  [0, -1, 1.5, MAX_POR_VEZ + 1, NaN].forEach((cantidad) => assert.throws(armar({ cantidad }), { code: 'cantidad' }));
+  assert.throws(armar({ letra: '' }), { code: 'lote' });
+  assert.throws(armar({ numero: 126 }, { letra: 'H', ultimo: 126 }), { code: 'lote-cambio' });
+  assert.throws(armar({ numero: 125, continua: true }, { letra: 'H', ultimo: 126 }), { code: 'lote-cambio' });
+  assert.doesNotThrow(armar({ numero: 126, continua: true }, { letra: 'H', ultimo: 126 }));
+  assert.doesNotThrow(armar({ numero: 127 }, { letra: 'H', ultimo: 126 }));
+});
+
+test('modo prueba: usa PR, sigue desde el 36 y no repite aunque se toque dos veces', async () => {
+  const s = nuevo();
+  const i1 = await s.crear(pedido());
+  assert.deepEqual([i1.desde, i1.hasta], ['PR000036', 'PR000038']);
+  const otraVez = await s.crear(pedido());
+  assert.equal(otraVez.desde, 'PR000036');
+  assert.equal((await s.getImpresiones()).length, 1);
+  const i2 = await s.crear(pedido({ id: 'i2', continua: true, cantidad: 2 }));
+  assert.equal(i2.desde, 'PR000039');
+  assert.equal((await s.getCodigos({ lote: 'H125' })).length, 5);
+});
+
+test('anular: solo lo que está en planta, y queda en el historial', async () => {
+  const s = nuevo();
+  await s.crear(pedido());
+  s.d.codigos.PR000037.estado = 'EN_CAMION';
+  assert.deepEqual(await s.anular(['PR000036', 'PR000037', 'PR999999']), ['PR000036']);
+  assert.equal((await s.getCodigos({ codigo: 'PR000036' }))[0].estado, 'ANULADO');
+  assert.equal((await s.getCodigos({ codigo: 'PR000037' }))[0].estado, 'EN_CAMION');
+  assert.ok(s.d.movimientos.PR000036_anulacion);
+  assert.deepEqual(await s.anular(['PR000036']), []);
+});
+
+test('guardar la letra no borra el resto del lote', async () => {
+  const s = nuevo();
+  await s.crear(pedido());
+  await s.guardarLotes({ c4: { corto: 'Hipo 10' } });
+  assert.deepEqual((await s.getLotes()).c4, { letra: 'H', ultimo: 125, elaboracion: '2026-12-28', corto: 'Hipo 10' });
+});
+
+test('sticker: todo entra en el círculo y nada pisa el QR, con cualquier producto y medida', () => {
+  const nombres = productosIniciales().map((p) => p.nombre + (p.medida ? ' ' + p.medida : ''));
+  [25, 30, 35, 40, 50].forEach((diametro) => nombres.forEach((nombre) => {
+    const s = disponerSticker({ codigo: 'DS000123', nombre, lote: 'SMO1250', elaboracion: '2026-12-28' }, { diametro, dx: 0, dy: 0 });
+    const c = diametro / 2;
+    const qr = { x1: Math.min(...s.rects.map((r) => r.x)), x2: Math.max(...s.rects.map((r) => r.x + r.w)), y1: Math.min(...s.rects.map((r) => r.y)), y2: Math.max(...s.rects.map((r) => r.y + r.h)) };
+    s.textos.forEach((t) => {
+      const w = anchoTexto(t.t) * t.tam / 2;
+      const x1 = t.x - w, x2 = t.x + w, y1 = t.y - 0.72 * t.tam, y2 = t.y;
+      [[x1, y1], [x2, y1], [x1, y2], [x2, y2]].forEach(([x, y]) =>
+        assert.ok(Math.hypot(x - c, y - c) <= c - 0.5, diametro + ' mm, se sale: ' + t.t + ' (' + nombre + ')'));
+      assert.ok(x2 < qr.x1 || x1 > qr.x2 || y2 < qr.y1 || y1 > qr.y2, 'pisa el QR: ' + t.t);
+    });
+  }));
+});
+
+test('sticker de 35 mm: cada cuadradito del QR son 5 puntos justos de la impresora', () => {
+  const s = disponerSticker({ codigo: 'DS000123', nombre: 'Hipoclorito 10L', lote: 'H125', elaboracion: '2026-12-28' }, { diametro: 35, dx: 0, dy: 0 });
+  assert.equal(tramosQR('DS000123', 'H').n, 21);
+  s.rects.forEach((r) => [r.x, r.y, r.w, r.h].forEach((v) => assert.ok(Math.abs(v * 8 - Math.round(v * 8)) < 1e-6, String(v))));
+  assert.equal(Math.min(...s.rects.map((r) => r.h)), 0.625);
+});
+
+test('PDF: una página por sticker, del tamaño justo, con el índice bien armado', () => {
+  const codigos = ['DS000001', 'DS000002'].map((codigo) => ({ codigo, nombre: 'Multiuso Cítrico (½L)', lote: 'M1', elaboracion: '2026-12-28' }));
+  const t = Buffer.from(pdfStickers(codigos, { diametro: 35, dx: 0, dy: 0 }, 'Prueba')).toString('latin1');
+  assert.equal(t.match(/\/Type \/Page /g).length, 2);
+  assert.match(t, /MediaBox \[0 0 99\.2126 99\.2126\]/);
+  assert.match(t, /\\\(½L\\\)/);
+  const desde = Number(t.match(/startxref\n(\d+)/)[1]);
+  assert.equal(t.slice(desde, desde + 4), 'xref');
+  [...t.slice(desde).matchAll(/(\d{10}) 00000 n/g)].forEach((m, i) =>
+    assert.ok(t.startsWith((i + 1) + ' 0 obj', Number(m[1])), 'objeto ' + (i + 1)));
+  assert.match(Buffer.from(pdfPrueba({ diametro: 35, dx: 0, dy: 0 })).toString('latin1'), /PRUEBA/);
+});

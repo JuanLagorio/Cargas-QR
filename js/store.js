@@ -6,6 +6,7 @@
 
 import { configInicial } from './catalogo.js';
 import { firebaseConfig, NOMBRE_APP, COLECCION_CONFIG, COLECCION_JORNADAS } from './firebase-config.js';
+import { StickersLocal, StickersFirebase } from './store-stickers.js';
 
 function esObjeto(v) {
   return v && typeof v === 'object' && !Array.isArray(v);
@@ -54,6 +55,7 @@ export function completarConfig(cfg) {
     repartos: Array.isArray(cfg.repartos) && cfg.repartos.length ? cfg.repartos : base.repartos,
     prediccion: { ...base.prediccion, ...(cfg.prediccion || {}) },
     facturacion: cfg.facturacion === true,
+    etiqueta: { ...base.etiqueta, ...(cfg.etiqueta || {}) },
     // cuándo se trajeron los datos del programa actual (ver js/viejo.js)
     ...(cfg.traido ? { traido: cfg.traido } : {})
   };
@@ -68,6 +70,7 @@ export class LocalStore {
     this.usuario = 'prueba';
     this.oyentes = new Map();
     this.datos = { config: null, jornadas: {} };
+    this.stickers = new StickersLocal(this);
   }
 
   async init() {
@@ -176,6 +179,7 @@ export class FirebaseStore {
     this.db = FirebaseStore.iniciarApp().firestore();
     this.fb = window.firebase; // para las marcas de tiempo (FieldValue)
     this.usuario = (user && (user.email || user.uid)) || '';
+    this.stickers = new StickersFirebase(this.db, this.fb, this.usuario);
   }
 
   col() {

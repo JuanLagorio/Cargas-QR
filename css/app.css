@@ -675,6 +675,29 @@ input.corto { width: 90px; }
 .ajustes .bloque > .btn, .ajustes .bloque > .campo { margin-top: 8px; }
 .ajustes .bloque > .campo { margin-bottom: 10px; }
 
+/* ── Stickers ─────────────────────────────────────────────────────────── */
+.segmentado a { display: inline-flex; align-items: center; min-height: 38px; padding: 0 14px; border-radius: 9px; font-weight: 700; font-size: .9rem; color: var(--tinta-2); text-decoration: none; }
+.segmentado a.activo { background: var(--superficie); color: var(--tinta); box-shadow: var(--sombra), 0 0 0 1px var(--linea); }
+.opciones-prod { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); margin-top: 14px; }
+.opcion-prod { display: flex; align-items: center; gap: 12px; text-align: left; min-height: 60px; padding: 7px 12px 7px 8px; border: 1px solid var(--linea); border-radius: 12px; background: var(--papel); font-weight: 600; line-height: 1.25; }
+.opcion-prod:hover { border-color: var(--gris); }
+.st-form { display: grid; gap: 18px 28px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 800px) { .st-form { grid-template-columns: minmax(0, 1fr) 250px; align-items: start; } }
+.st-form .form-linea { align-items: flex-start; }
+.st-campos h2 { margin: 18px 0 10px; }
+.st-elegido { display: flex; align-items: center; gap: 12px; }
+.st-elegido .fila-nombre { flex: 1; font-size: 1.1rem; }
+.st-error { color: var(--mal); font-weight: 600; font-size: .9rem; min-height: 1.4em; margin: 0; }
+.st-muestra { margin: 0; text-align: center; font-size: .85rem; }
+.st-muestra .sticker { width: 230px; height: 230px; display: block; margin: 0 auto 8px; border-radius: 50%; box-shadow: 0 0 0 1px var(--linea), var(--sombra); }
+.st-hecho > h2 .ico { color: var(--bien); width: 26px; height: 26px; }
+.st-filtro { margin-bottom: 12px; }
+.lista-codigos { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); max-height: 460px; overflow-y: auto; margin-top: 10px; }
+.lista-codigos .hoja-opcion > span:not(.pildora) { flex: 1; min-width: 0; }
+.lista-codigos .pildora { flex-direction: row; }
+.tabla-lotes th[scope=row] { min-width: 200px; white-space: normal; }
+@media (max-width: 899px) { .nav a { padding: 6px 4px; } }
+
 /* ── Diálogo ──────────────────────────────────────────────────────────── */
 .dialogo {
   border: 0; padding: 0; border-radius: 18px; width: min(92vw, 480px);

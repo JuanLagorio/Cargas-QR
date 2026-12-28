@@ -23,24 +23,32 @@ export function leerCodigoCarga(texto, repartos) {
   return r ? { fecha: a + '-' + mes + '-' + dia, repartoId: r.id } : null;
 }
 
-// Dibujo del QR en SVG (se imprime nítido a cualquier tamaño), con el borde
-// blanco de 4 cuadraditos que necesitan los lectores.
-export function qrSVG(texto, clase = 'qr') {
-  const qr = qrcode(0, 'Q'); // tamaño automático; se lee aunque se ensucie hasta un 25 %
+// El QR como tramos negros horizontales: { n: cuadraditos por lado, tramos: [{ x, y, largo }] }.
+// Corrección 'Q': se lee aunque se ensucie hasta un 25 %; 'H': hasta un 30 %.
+export function tramosQR(texto, correccion = 'Q') {
+  const qr = qrcode(0, correccion); // tamaño automático
   qr.addData(texto, 'Alphanumeric');
   qr.make();
   const n = qr.getModuleCount();
-  const borde = 4;
-  let d = '';
+  const tramos = [];
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
       if (!qr.isDark(y, x)) continue;
       let largo = 1;
       while (x + largo < n && qr.isDark(y, x + largo)) largo++;
-      d += 'M' + (x + borde) + ' ' + (y + borde) + 'h' + largo + 'v1h-' + largo + 'z';
+      tramos.push({ x, y, largo });
       x += largo - 1;
     }
   }
+  return { n, tramos };
+}
+
+// Dibujo del QR en SVG (se imprime nítido a cualquier tamaño), con el borde
+// blanco de 4 cuadraditos que necesitan los lectores.
+export function qrSVG(texto, clase = 'qr') {
+  const { n, tramos } = tramosQR(texto);
+  const borde = 4;
+  const d = tramos.map((t) => 'M' + (t.x + borde) + ' ' + (t.y + borde) + 'h' + t.largo + 'v1h-' + t.largo + 'z').join('');
   const lado = n + borde * 2;
   return '<svg class="' + clase + '" viewBox="0 0 ' + lado + ' ' + lado + '" shape-rendering="crispEdges" role="img" aria-label="Código QR">' +
     '<rect width="' + lado + '" height="' + lado + '" fill="#fff"/><path d="' + d + '" fill="#000"/></svg>';
