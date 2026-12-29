@@ -7,35 +7,50 @@ export const ESTADOS_CODIGO = {
   ANULADO:   { label: 'Anulado',   tono: 'mal',    icono: 'cerrar' }
 };
 
-// DS = stickers de verdad. PR = modo prueba. Nunca se mezclan: cada modo guarda
-// en su lugar y solo reconoce los suyos.
-export const PREFIJO_REAL = 'DS';
-export const PREFIJO_PRUEBA = 'PR';
-// PR000001 a PR000035 ya están impresos en papel: en prueba se sigue desde ahí.
+// El código de cada bidón: las dos letras de su producto y seis números, que suben de a
+// uno por cada sticker con esas letras (HI000001, HI000002… SH000001…). Nunca se repite.
+// En modo prueba arrancan en 900001: así un sticker de prueba que termine pegado en un
+// bidón nunca se confunde con uno de verdad.
+export const PRIMERO_PRUEBA = 900001;
+// PR000001 a PR000035 ya están impresos en papel: también son de prueba.
+export const LETRAS_PRUEBA = 'PR';
 export const PRUEBA_YA_IMPRESOS = 35;
+export function esDePrueba(codigo) {
+  return codigo.startsWith(LETRAS_PRUEBA) || Number(codigo.slice(2)) >= PRIMERO_PRUEBA;
+}
 
 // Cada impresión se guarda entera o no se guarda (una sola operación de Firebase,
 // que admite 500 cambios: 2 por sticker). Para más, se sigue con el mismo lote.
 export const MAX_POR_VEZ = 200;
 
-export function formatoCodigo(prefijo, n) {
-  return prefijo + String(n).padStart(6, '0');
+export function formatoCodigo(letras, n) {
+  return letras + String(n).padStart(6, '0');
 }
 
-// Lo que se leyó o se escribió → 'DS000123', o null si no es un código de sticker.
+// Lo que se leyó → 'HI000123', o null si no es un código de sticker. Siempre son seis
+// números: un lote (HI125) no se confunde.
 export function leerCodigo(texto) {
-  const m = String(texto || '').toUpperCase().replace(/[^A-Z0-9]/g, '').match(/^(DS|PR)(\d{1,9})$/);
-  return m && Number(m[2]) > 0 ? formatoCodigo(m[1], Number(m[2])) : null;
+  const t = String(texto || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return /^[A-Z]{2}\d{6}$/.test(t) && Number(t.slice(2)) > 0 ? t : null;
+}
+// Escrito a mano se pueden saltear los ceros: 'hi 123' → 'HI000123'.
+export function completarCodigo(texto) {
+  const m = String(texto || '').toUpperCase().replace(/[^A-Z0-9]/g, '').match(/^([A-Z]{2})(\d{1,6})$/);
+  return m ? leerCodigo(formatoCodigo(m[1], Number(m[2]))) : null;
 }
 
-// El lote son dos letras, que se eligen la primera vez que se imprime el producto, y un
-// número que sube solo: HI1, HI2… DS y PR no se pueden usar: se confundirían con un código.
+// Cada producto tiene dos letras, que se eligen la primera vez que se imprime. Van en el
+// código y en el lote, que además lleva un número que sube solo con cada tanda: HI1, HI2…
+// Sin Ñ: no entra en un QR de este tamaño y hay lectores que no la mandan bien.
+// PR son los stickers de prueba ya impresos; DS, los códigos de la primera versión.
 export const LETRAS_LOTE = 2;
+export const MAX_LOTE = 99999; // cinco números: con seis se confundiría con un código
+const RESERVADAS = [LETRAS_PRUEBA, 'DS'];
 export function limpiarLetra(texto) {
-  return String(texto || '').toUpperCase().replace(/[^A-ZÑ]/g, '').slice(0, LETRAS_LOTE);
+  return String(texto || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, LETRAS_LOTE);
 }
 export function letrasReservadas(letra) {
-  return letra === PREFIJO_REAL || letra === PREFIJO_PRUEBA;
+  return RESERVADAS.includes(letra);
 }
 export function letrasListas(letra) {
   return String(letra || '').length === LETRAS_LOTE && !letrasReservadas(letra);
@@ -61,14 +76,15 @@ export class ErrorSticker extends Error {
 }
 
 // Arma todo lo que se guarda al imprimir. Se llama ADENTRO de la reserva, con el
-// último código y el lote recién leídos, para que dos equipos no usen los mismos.
+// último número de esas letras y el lote recién leídos, para que dos equipos no usen los
+// mismos.  ultimoCodigo: 0 o null si esas letras no se usaron nunca.
 //  pedido: { id, producto, nombre, letra, numero, continua, elaboracion, cantidad }
-export function armarImpresion({ pedido, ultimoCodigo, lote, prefijo, usuario, ahora }) {
+export function armarImpresion({ pedido, ultimoCodigo, lote, prueba, usuario, ahora, letras = pedido.letra }) {
   const { producto, letra, numero, cantidad } = pedido;
   if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > MAX_POR_VEZ) {
     throw new ErrorSticker('cantidad', 'La cantidad tiene que ser entre 1 y ' + MAX_POR_VEZ + '.');
   }
-  if (!letrasListas(letra) || !Number.isInteger(numero) || numero < 1) throw new ErrorSticker('lote', 'El lote son dos letras (menos DS y PR) y un número.');
+  if (!letrasListas(letra) || !Number.isInteger(numero) || numero < 1 || numero > MAX_LOTE) throw new ErrorSticker('lote', 'El lote son dos letras (menos DS y PR) y un número de hasta 5 cifras.');
   const nombre = nombreLote(letra, numero);
   if (opcionesLote(lote)) {
     const ultimo = Number(lote.ultimo) || 0;
@@ -78,11 +94,13 @@ export function armarImpresion({ pedido, ultimoCodigo, lote, prefijo, usuario, a
         nombreLote(lote.letra, ultimo) + '). Revisalo y volvé a tocar el botón.');
     }
   }
-  const desde = ultimoCodigo + 1;
-  const codigos = Array.from({ length: cantidad }, (_, i) => formatoCodigo(prefijo, desde + i));
+  const previo = ultimoCodigo || (prueba && letras !== LETRAS_PRUEBA ? PRIMERO_PRUEBA - 1 : 0);
+  const desde = previo + 1;
+  if (previo + cantidad > (prueba ? 999999 : PRIMERO_PRUEBA - 1)) throw new ErrorSticker('contador', 'Se acabaron los números para ' + letras + '. Elegí otras letras para este producto en Lotes.');
+  const codigos = Array.from({ length: cantidad }, (_, i) => formatoCodigo(letras, desde + i));
   const comun = { productoId: producto.id, productoCodigo: producto.codigo || '', nombre: pedido.nombre, lote: nombre };
   return {
-    ultimoCodigo: ultimoCodigo + cantidad,
+    ultimoCodigo: previo + cantidad,
     lote: { letra, ultimo: numero, elaboracion: pedido.elaboracion },
     impresion: {
       id: pedido.id, ...comun, elaboracion: pedido.elaboracion, cantidad,

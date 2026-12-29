@@ -8,7 +8,7 @@ import {
 } from './firebase-config.js';
 import {
   armarImpresion, movimiento, movimientoCarga, sePuedeAnular, formatoCodigo, ErrorSticker,
-  PREFIJO_REAL, PREFIJO_PRUEBA, PRUEBA_YA_IMPRESOS
+  LETRAS_PRUEBA, PRUEBA_YA_IMPRESOS
 } from './codigos.js';
 import { ocupa, enOtraCarga, cargaAbierta } from './carga.js';
 
@@ -29,7 +29,7 @@ function sembrarPrueba(d, usuario) {
   EJEMPLO.forEach(([id, codigo, nombre], i) => {
     const a = armarImpresion({
       pedido: { id: 'ejemplo' + i, producto: { id, codigo }, nombre, letra: 'EJ', numero: i + 1, elaboracion: '2026-12-01', cantidad: porProducto },
-      ultimoCodigo: i * porProducto, lote: null, prefijo: PREFIJO_PRUEBA, usuario, ahora: '2026-12-01T12:00:0' + i + '.000Z'
+      ultimoCodigo: i * porProducto, lote: null, prueba: true, letras: LETRAS_PRUEBA, usuario, ahora: '2026-12-01T12:00:0' + i + '.000Z'
     });
     d.impresiones[a.impresion.id] = a.impresion;
     a.codigos.forEach((c) => { d.codigos[c.codigo] = c; });
@@ -41,13 +41,14 @@ function sembrarPrueba(d, usuario) {
 export class StickersLocal {
   constructor(store) {
     this.store = store;
-    this.prefijo = PREFIJO_PRUEBA;
+    this.prueba = true;
     this.oyentes = new Set();
   }
 
   get d() {
     const datos = this.store.datos;
-    if (!datos.stickers) datos.stickers = { ultimoCodigo: PRUEBA_YA_IMPRESOS, lotes: {}, impresiones: {}, codigos: {}, movimientos: {} };
+    if (!datos.stickers) datos.stickers = { contadores: {}, lotes: {}, impresiones: {}, codigos: {}, movimientos: {} };
+    if (!datos.stickers.contadores) datos.stickers.contadores = {}; // guardado con una versión anterior
     if (!datos.stickers.codigos.PR000001) sembrarPrueba(datos.stickers, this.store.usuario);
     return datos.stickers;
   }
@@ -63,10 +64,10 @@ export class StickersLocal {
     const d = this.d;
     if (d.impresiones[pedido.id]) return structuredClone(d.impresiones[pedido.id]);
     const a = armarImpresion({
-      pedido, ultimoCodigo: d.ultimoCodigo, lote: d.lotes[pedido.producto.id],
-      prefijo: this.prefijo, usuario: this.store.usuario, ahora: ahoraISO()
+      pedido, ultimoCodigo: d.contadores[pedido.letra], lote: d.lotes[pedido.producto.id],
+      prueba: true, usuario: this.store.usuario, ahora: ahoraISO()
     });
-    d.ultimoCodigo = a.ultimoCodigo;
+    d.contadores[pedido.letra] = a.ultimoCodigo;
     d.lotes[pedido.producto.id] = { ...(d.lotes[pedido.producto.id] || {}), ...a.lote };
     d.impresiones[a.impresion.id] = a.impresion;
     a.codigos.forEach((c) => { d.codigos[c.codigo] = c; });
@@ -111,6 +112,7 @@ export class StickersLocal {
     return {
       enMemoria: mirar,
       buscar: async (codigo) => ({ c: mirar(codigo), seguro: true }),
+      conNumero: (n) => Object.values(this.d.codigos).filter((c) => c.estado !== 'ANULADO' && Number(c.codigo.slice(2)) === n).map((c) => c.codigo),
       conSticker: () => new Set(Object.values(this.d.codigos).filter((c) => c.estado === 'EN_PLANTA' || c.estado === 'EN_CAMION').map((c) => c.productoId)),
       cerrar() {}
     };
@@ -176,7 +178,7 @@ export class StickersFirebase {
     this.db = db;
     this.fb = fb;
     this.usuario = usuario;
-    this.prefijo = PREFIJO_REAL;
+    this.prueba = false;
   }
 
   marca() { return this.fb.firestore.FieldValue.serverTimestamp(); }
@@ -200,7 +202,7 @@ export class StickersFirebase {
   async crear(pedido) {
     exigirInternet();
     const refImpresion = this.db.collection(COLECCION_IMPRESIONES).doc(pedido.id);
-    const refContador = this.db.collection(COLECCION_CONTADORES).doc('codigos');
+    const refContador = this.db.collection(COLECCION_CONTADORES).doc(pedido.letra) /* cada par de letras lleva su cuenta */;
     const refLote = this.db.collection(COLECCION_LOTES).doc(pedido.producto.id);
     const codigosCol = this.db.collection(COLECCION_CODIGOS);
     const movimientosCol = this.db.collection(COLECCION_MOVIMIENTOS);
@@ -214,11 +216,11 @@ export class StickersFirebase {
       const ultimoCodigo = contador.exists ? contador.data().ultimo : 0;
       const a = armarImpresion({
         pedido, ultimoCodigo, lote: lote.exists ? lote.data() : null,
-        prefijo: this.prefijo, usuario: this.usuario, ahora: ahoraISO()
+        prueba: false, usuario: this.usuario, ahora: ahoraISO()
       });
       // Red de seguridad por si alguien borró o cambió el contador a mano.
-      const siguiente = await tx.get(codigosCol.doc(formatoCodigo(this.prefijo, ultimoCodigo + 1)));
-      const final = await tx.get(codigosCol.doc(formatoCodigo(this.prefijo, a.ultimoCodigo)));
+      const siguiente = await tx.get(codigosCol.doc(formatoCodigo(pedido.letra, ultimoCodigo + 1)));
+      const final = await tx.get(codigosCol.doc(formatoCodigo(pedido.letra, a.ultimoCodigo)));
       if (siguiente.exists || final.exists) {
         throw new ErrorSticker('contador', 'El contador de códigos está mal: esos números ya se usaron. No se creó ningún sticker.');
       }
@@ -298,6 +300,7 @@ export class StickersFirebase {
     return Object.assign(abiertos, {
       cerrar,
       enMemoria: (codigo) => vivos.get(codigo) || null,
+      conNumero: (n) => [...vivos.keys()].filter((k) => Number(k.slice(2)) === n),
       conSticker: () => new Set([...vivos.values()].map((c) => c.productoId)),
       // Los que no están vivos: vendidos, anulados o que no existen. Hay que preguntar.
       buscar: async (codigo) => {

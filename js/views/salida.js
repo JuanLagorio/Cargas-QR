@@ -7,7 +7,7 @@ import { predecirJornada } from '../predict.js';
 import { ordenarProductos } from '../catalogo.js';
 import { fusionar } from '../store.js';
 import { datosDelDia, datosPrevios } from '../hojas.js';
-import { leerCodigo } from '../codigos.js';
+import { leerCodigo, completarCodigo, esDePrueba } from '../codigos.js';
 import { leerCodigoCarga, codigoCarga } from '../qr.js';
 import {
   evaluarLectura, SE_CARGA, SE_PUEDE_FORZAR, contarLeidos, cuenta, ocupa, enOtraCarga, cargaAbierta, aManoSalida, aManoRecarga,
@@ -100,7 +100,7 @@ export async function render({ app, main, params, sigueVigente }) {
     const codigo = leerCodigo(texto);
     let c = codigo ? codigos.enMemoria(codigo) : null;
     let seguro = true;
-    if (codigo && !c && codigo.startsWith(datos.prefijo) && !ocupados().has(codigo)) {
+    if (codigo && !c && esDePrueba(codigo) === prueba && !ocupados().has(codigo)) {
       mostrar({ tono: 'espera', titulo: 'Buscando ' + codigo + '…' }, false);
       ({ c, seguro } = await codigos.buscar(codigo));
       if (!sigueVigente()) return;
@@ -110,7 +110,7 @@ export async function render({ app, main, params, sigueVigente }) {
       otra = await planillaDe(c.cargaId);
       if (!sigueVigente()) return;
     }
-    const r = evaluarLectura({ texto, prefijo: datos.prefijo, c, seguro, cargaId: id, ocupados: ocupados(), jornadaDe: () => otra });
+    const r = evaluarLectura({ texto, prueba, c, seguro, cargaId: id, ocupados: ocupados(), jornadaDe: () => otra });
     if (SE_CARGA.includes(r.tipo) || (forzar && r.tipo === forzar)) cargar(r, c);
     else avisar(r, c, texto);
   }
@@ -340,15 +340,18 @@ export async function render({ app, main, params, sigueVigente }) {
   async function escribir() {
     const espera = dialogo({
       titulo: 'Escribir un código',
-      html: '<label class="campo"><span>El que está abajo del QR</span><input type="text" id="sa-codigo" autofocus autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="' + datos.prefijo + '000123" /></label>',
+      html: '<label class="campo"><span>El que está al costado del QR</span><input type="text" id="sa-codigo" autofocus autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="SH000123" /></label>',
       botones: [{ texto: 'Cancelar', valor: null, clase: 'btn-sec' }, { texto: 'Sumar', valor: 'si', clase: 'btn-primario' }]
     });
     const inp = document.getElementById('sa-codigo');
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById('dialogo').close('1'); } });
     if (await espera !== 'si') return;
-    // Se puede escribir solo el número
+    // Se pueden saltear los ceros, y las letras si hay un solo bidón con ese número.
     const v = inp.value.trim();
-    if (v) leer(/^\d{1,9}$/.test(v) ? datos.prefijo + v.padStart(6, '0') : v);
+    if (!v) return;
+    const iguales = /^\d{1,6}$/.test(v) ? codigos.conNumero(Number(v)) : null;
+    if (iguales && iguales.length !== 1) { mostrar({ tono: 'alerta', titulo: 'Faltan las dos letras', detalle: iguales.length ? 'Con ese número hay ' + iguales.slice(0, 4).join(', ') + '.' : 'Escribí el código entero, como está en el sticker.' }); return; }
+    leer(iguales ? iguales[0] : completarCodigo(v) || v);
   }
 
   async function cambiarCamara() {

@@ -2,7 +2,7 @@
 //
 // Cada bidón leído es un movimiento con id fijo (código + carga), así que leerlo
 // dos veces, o desde dos tablets, da siempre UN solo movimiento.
-import { leerCodigo } from './codigos.js';
+import { leerCodigo, esDePrueba } from './codigos.js';
 
 // Movimientos que cuentan como arriba del camión.
 export function cuenta(m) {
@@ -38,10 +38,10 @@ export function enOtraCarga(c, cargaId) {
 //  'a-confirmar'   sin señal y desconocido: se anota y se revisa cuando vuelva internet
 //  'vendido' · 'otro-camion'   alerta; se puede cargar igual y queda anotado
 //  'no-existe' · 'anulado' · 'otro-modo' · 'ajeno'   alerta; no se cuenta
-export function evaluarLectura({ texto, prefijo, c, seguro, cargaId, ocupados, jornadaDe }) {
+export function evaluarLectura({ texto, prueba = false, c, seguro, cargaId, ocupados, jornadaDe }) {
   const codigo = leerCodigo(texto);
   if (!codigo) return { tipo: 'ajeno', codigo: null };
-  if (!codigo.startsWith(prefijo)) return { tipo: 'otro-modo', codigo };
+  if (esDePrueba(codigo) !== prueba) return { tipo: 'otro-modo', codigo };
   if (ocupados.has(codigo)) return { tipo: 'repetido', codigo };
   if (!c) return { tipo: seguro ? 'no-existe' : 'a-confirmar', codigo };
   if (c.estado === 'ANULADO') return { tipo: 'anulado', codigo };

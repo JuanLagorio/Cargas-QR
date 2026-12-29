@@ -8,30 +8,34 @@ import { StickersLocal } from '../js/store-stickers.js';
 
 const HOY = '2026-12-28_r1';
 const jornadas = { '2026-12-28_r2': { pasos: { salida: 'x' } }, '2026-12-27_r1': { pasos: { salida: 'x', vuelta: 'x' } } };
-const leer = (texto, c, mas = {}) => evaluarLectura({ texto, prefijo: 'DS', c, seguro: true, cargaId: HOY, ocupados: new Set(), jornadaDe: (id) => jornadas[id], ...mas }).tipo;
-const c = (estado, cargaId = null) => ({ codigo: 'DS000001', productoId: 'c4', estado, cargaId });
+const leer = (texto, c, mas = {}) => evaluarLectura({ texto, c, seguro: true, cargaId: HOY, ocupados: new Set(), jornadaDe: (id) => jornadas[id], ...mas }).tipo;
+const c = (estado, cargaId = null) => ({ codigo: 'HI000001', productoId: 'c4', estado, cargaId });
 
 test('lectura: en planta se carga; lo demás avisa', () => {
-  assert.equal(leer('ds000001', c('EN_PLANTA')), 'ok');
-  assert.equal(leer('DS000001', c('ANULADO')), 'anulado');
-  assert.equal(leer('DS000001', c('VENDIDO')), 'vendido');
-  assert.equal(leer('DS000001', null), 'no-existe');
-  assert.equal(leer('DS000001', null, { seguro: false }), 'a-confirmar');
+  assert.equal(leer('hi000001', c('EN_PLANTA')), 'ok');
+  assert.equal(leer('HI000001', c('ANULADO')), 'anulado');
+  assert.equal(leer('HI000001', c('VENDIDO')), 'vendido');
+  assert.equal(leer('HI000001', null), 'no-existe');
+  assert.equal(leer('HI000001', null, { seguro: false }), 'a-confirmar');
   assert.equal(leer('PR000001', c('EN_PLANTA')), 'otro-modo');
+  assert.equal(leer('HI900001', c('EN_PLANTA')), 'otro-modo');
+  assert.equal(leer('HI900001', c('EN_PLANTA'), { prueba: true }), 'ok');
+  assert.equal(leer('PR000001', c('EN_PLANTA'), { prueba: true }), 'ok');
+  assert.equal(leer('HI000001', c('EN_PLANTA'), { prueba: true }), 'otro-modo');
   assert.equal(leer('CARGA20261228R1', null), 'ajeno');
   assert.equal(leer('https://algo', null), 'ajeno');
 });
 
 test('lectura: nunca dos veces en la misma carga, ni aunque figure otra cosa', () => {
-  const ocupados = new Set(['DS000001']);
-  ['EN_PLANTA', 'EN_CAMION', 'VENDIDO'].forEach((e) => assert.equal(leer('DS000001', c(e, HOY), { ocupados }), 'repetido'));
+  const ocupados = new Set(['HI000001']);
+  ['EN_PLANTA', 'EN_CAMION', 'VENDIDO'].forEach((e) => assert.equal(leer('HI000001', c(e, HOY), { ocupados }), 'repetido'));
 });
 
 test('lectura: en otro camión solo si esa carga sigue abierta', () => {
-  assert.equal(leer('DS000001', c('EN_CAMION', '2026-12-28_r2')), 'otro-camion');
-  assert.equal(leer('DS000001', c('EN_CAMION', '2026-12-27_r1')), 'ok');  // ya se contó la vuelta
-  assert.equal(leer('DS000001', c('EN_CAMION', '2026-12-26_r3'), { jornadaDe: () => null }), 'ok');  // la planilla se borró
-  assert.equal(leer('DS000001', c('EN_CAMION', '2026-12-26_r3'), { jornadaDe: () => undefined }), 'otro-camion');  // la abrió otra tablet y no se pudo preguntar
+  assert.equal(leer('HI000001', c('EN_CAMION', '2026-12-28_r2')), 'otro-camion');
+  assert.equal(leer('HI000001', c('EN_CAMION', '2026-12-27_r1')), 'ok');  // ya se contó la vuelta
+  assert.equal(leer('HI000001', c('EN_CAMION', '2026-12-26_r3'), { jornadaDe: () => null }), 'ok');  // la planilla se borró
+  assert.equal(leer('HI000001', c('EN_CAMION', '2026-12-26_r3'), { jornadaDe: () => undefined }), 'otro-camion');  // la abrió otra tablet y no se pudo preguntar
   assert.equal(cargaAbierta(null), false);
 });
 

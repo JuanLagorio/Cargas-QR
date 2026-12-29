@@ -4,7 +4,7 @@
 //            Hipoclorito
 //               10L
 //      Código  ▓▓▓▓▓   Elab.
-//        DS    ▓▓▓▓▓   28/12
+//        HI    ▓▓▓▓▓   28/12
 //      000123  ▓▓▓▓▓   2026
 //            Lote HI25
 //
@@ -70,7 +70,7 @@ export function disponerSticker(c, et) {
   const entra = (t, max) => Math.min(max, anchoLado / anchoTexto(t));
   const [a, m, d] = String(c.elaboracion || '').split('-');
   const izq = centro - xLado, der = centro + xLado;
-  const partes = c.codigo.match(/^[A-Z]{2}(?=\d)|.+$/g); // DS y 000123, en dos renglones
+  const partes = c.codigo.match(/^[A-Z]{2}(?=\d)|.+$/g); // HI y 000123, en dos renglones
   const textos = [
     ...acomodarNombre(c.nombre, k, centro, radio),
     { t: 'Código', x: izq, y: centro - 2 * k, tam: entra('Código', 2 * k) },

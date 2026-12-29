@@ -839,3 +839,5 @@ input.corto { width: 90px; }
 .hoja-carga .hoja-tabla td.c-carga { font-weight: 800; font-size: 11.5pt; font-variant-numeric: tabular-nums; }
 .hoja-carga .hoja-tabla .c-tick { width: 12%; text-align: center; }
 .tilde { display: inline-block; width: 10pt; height: 10pt; border: 1.2pt solid #000; border-radius: 1.5pt; vertical-align: middle; }
+
+.st-hecho .form-linea { align-items: center; }

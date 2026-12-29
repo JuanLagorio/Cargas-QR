@@ -2,7 +2,7 @@
 import { hoyISO, esc, normalizar, plural, fechaCorta, capitalizar, aISO } from '../util.js';
 import { ico, toast, confirmar, miniatura, nombreProducto, pildora } from '../ui.js';
 import { ordenarProductos, llevaSticker } from '../catalogo.js';
-import { ESTADOS_CODIGO, MAX_POR_VEZ, PREFIJO_PRUEBA, opcionesLote, limpiarLetra, letrasReservadas, letrasListas, nombreLote, leerCodigo, sePuedeAnular, formatoCodigo } from '../codigos.js';
+import { ESTADOS_CODIGO, MAX_POR_VEZ, PRIMERO_PRUEBA, opcionesLote, limpiarLetra, letrasReservadas, letrasListas, nombreLote, leerCodigo, sePuedeAnular, formatoCodigo } from '../codigos.js';
 import { stickerSVG, pdfStickers, pdfHojaComun, pdfPrueba, STICKER_PRUEBA } from '../sticker.js';
 
 const PESTANAS = [['imprimir', 'Imprimir', '#/stickers'], ['impresos', 'Impresos', '#/stickers/impresos'],
@@ -102,12 +102,12 @@ export async function render({ app, main, params, sigueVigente }) {
           opcion('nuevo', 'Lote nuevo: ' + esc(f.op.nuevo.nombre), 'Es una tanda nueva') +
           (f.op.seguir ? opcion('seguir', 'Seguir con ' + esc(f.op.seguir.nombre), 'Más stickers de la última tanda' + (f.op.seguir.elaboracion ? ' (' + fechaPapel(f.op.seguir.elaboracion) + ')' : '')) : '') + '</div>';
       }
-      return '<div class="aviso">' + ico('info') + '<p>Es la primera vez con este producto: elegí <b>dos letras</b> para sus lotes. El número arranca en 1 y después sube solo. Si ya venías numerando, poné el que toca.</p></div>' +
+      return '<div class="aviso">' + ico('info') + '<p>Es la primera vez con este producto: elegí sus <b>dos letras</b>. Van en el lote y en el código de cada bidón. El número de lote arranca en 1 y después sube solo. Si ya venías numerando, poné el que toca.</p></div>' +
         '<div class="form-linea"><label class="campo"><span>Dos letras</span><input type="text" id="st-letra" class="corto" maxlength="2" autocomplete="off" autocapitalize="characters" value="' + esc(f.letra) + '" /></label>' +
-        '<label class="campo"><span>Número</span><input type="text" id="st-numero" class="corto" inputmode="numeric" maxlength="6" autocomplete="off" value="' + esc(f.numero) + '" /></label></div><p class="sutil" id="st-aviso-letra" role="status"></p>';
+        '<label class="campo"><span>Número</span><input type="text" id="st-numero" class="corto" inputmode="numeric" maxlength="5" autocomplete="off" value="' + esc(f.numero) + '" /></label></div><p class="sutil" id="st-aviso-letra" role="status"></p>';
     }
     function avisoLetras() {
-      if (letrasReservadas(f.letra)) return 'DS y PR no se pueden: son las letras de los códigos.';
+      if (letrasReservadas(f.letra)) return 'DS y PR no se pueden usar: elegí otras.';
       const otros = letrasListas(f.letra) ? productos.filter((p) => p.id !== f.p.id && (lotes[p.id] || {}).letra === f.letra) : [];
       return otros.length ? f.letra + ' ya la usa ' + otros.map(nombreCompleto).join(', ') + '. Se puede, pero va a haber dos lotes con el mismo nombre.' : '';
     }
@@ -116,7 +116,7 @@ export async function render({ app, main, params, sigueVigente }) {
     function refrescar() {
       const l = lote();
       $('#st-muestra').innerHTML = stickerSVG({
-        codigo: formatoCodigo(datos.prefijo, 0), nombre: nombreSticker(f.p), lote: l ? l.nombre : '—', elaboracion: f.elaboracion
+        codigo: formatoCodigo(l ? l.letra : 'XX', 0), nombre: nombreSticker(f.p), lote: l ? l.nombre : '—', elaboracion: f.elaboracion
       }, app.config.etiqueta);
       if ($('#st-aviso-letra')) $('#st-aviso-letra').textContent = avisoLetras();
       const b = $('#st-crear');
@@ -137,7 +137,7 @@ export async function render({ app, main, params, sigueVigente }) {
         return;
       }
       if (!f) {
-        cuerpo.innerHTML = (prueba ? '<div class="aviso">' + ico('info') + '<p>Modo prueba: los códigos empiezan con <b>' + PREFIJO_PRUEBA + '</b> y no se mezclan con los de verdad.</p></div>' : '') +
+        cuerpo.innerHTML = (prueba ? '<div class="aviso">' + ico('info') + '<p>Modo prueba: los números de los códigos arrancan en <b>' + PRIMERO_PRUEBA + '</b>, así nunca se confunden con los de verdad.</p></div>' : '') +
           '<section class="bloque"><h2>¿Qué producto?</h2><div class="buscador">' + ico('buscar') +
           '<input type="search" id="st-buscar" placeholder="Nombre o código" aria-label="Buscar producto" autocomplete="off" /></div>' +
           '<div class="opciones-prod" id="st-lista">' + htmlLista() + '</div></section>';
@@ -226,7 +226,7 @@ export async function render({ app, main, params, sigueVigente }) {
 
     cuerpo.innerHTML =
       '<section class="bloque"><h2>Buscar un código o un lote</h2><form class="form-linea" id="im-form">' +
-        '<div class="buscador">' + ico('buscar') + '<input type="search" id="im-texto" placeholder="' + formatoCodigo(datos.prefijo, 40) + ' o H125" aria-label="Código o lote" autocomplete="off" autocapitalize="characters" /></div>' +
+        '<div class="buscador">' + ico('buscar') + '<input type="search" id="im-texto" placeholder="SH000040 o SH12" aria-label="Código o lote" autocomplete="off" autocapitalize="characters" /></div>' +
         '<button class="btn btn-sec">Buscar</button></form></section>' +
       '<div id="im-codigos"></div>' +
       '<section class="bloque"><h2>Últimas impresiones</h2>' + (impresiones.length
@@ -336,14 +336,14 @@ export async function render({ app, main, params, sigueVigente }) {
         '. Cada producto lleva su propio número, así que puede haber dos lotes con el mismo nombre.</p></div>' : '';
     }
 
-    cuerpo.innerHTML = '<p class="sutil">No hace falta llenar esto: las dos letras se eligen la primera vez que imprimís cada producto y el número sube solo. Acá se pueden ver y corregir. ' +
+    cuerpo.innerHTML = '<p class="sutil">No hace falta llenar esto: las dos letras se eligen la primera vez que imprimís cada producto (van en el lote y en el código) y el número de lote sube solo. Acá se pueden ver y corregir. ' +
         'El nombre del sticker se puede acortar para que salga más grande.</p>' +
       '<div class="buscador st-filtro">' + ico('buscar') + '<input type="search" id="lo-buscar" placeholder="Nombre o código" aria-label="Buscar producto" autocomplete="off" /></div>' +
       '<div id="lo-repetidas">' + htmlRepetidas() + '</div>' +
       '<div class="tabla-scroll"><table class="tabla tabla-ajustes tabla-lotes"><thead><tr><th scope="col">Producto</th><th scope="col">Letras</th><th scope="col">Último número</th><th scope="col">Próximo lote</th><th scope="col">Nombre en el sticker</th></tr></thead><tbody>' +
       productos.map((p) => '<tr data-id="' + esc(p.id) + '" data-buscar="' + esc(normalizar((p.codigo || '') + nombreCompleto(p))) + '"><th scope="row">' + nombreProducto(p) + '</th>' +
         '<td><input type="text" class="corto" data-campo="letra" maxlength="2" autocomplete="off" autocapitalize="characters" aria-label="Letras" value="' + esc(valor(p, 'letra')) + '" /></td>' +
-        '<td><input type="text" class="corto" data-campo="ultimo" maxlength="6" inputmode="numeric" autocomplete="off" aria-label="Último número" value="' + esc(valor(p, 'ultimo')) + '" /></td>' +
+        '<td><input type="text" class="corto" data-campo="ultimo" maxlength="5" inputmode="numeric" autocomplete="off" aria-label="Último número" value="' + esc(valor(p, 'ultimo')) + '" /></td>' +
         '<td data-proximo>' + htmlProximo(p) + '</td>' +
         '<td><input type="text" data-campo="corto" maxlength="40" autocomplete="off" aria-label="Nombre en el sticker" placeholder="' + esc(nombreCompleto(p)) + '" value="' + esc(valor(p, 'corto')) + '" /></td></tr>').join('') +
       '</tbody></table></div>' +

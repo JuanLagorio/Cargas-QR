@@ -46,7 +46,7 @@ Sin hacer nada de esto también se puede probar: en la pantalla de ingreso, **Pr
 
 En Hoy, **Cargar con QR** en el reparto (o leer el QR de la hoja). Se leen **todos** los bidones del camión, también los que quedaron de ayer.
 
-- **Con qué se lee:** el lector (como un teclado: no hay que tocar ningún campo), **Usar la cámara** o **Escribir código** (alcanza con el número).
+- **Con qué se lee:** el lector (como un teclado: no hay que tocar ningún campo), **Usar la cámara** o **Escribir código** (se pueden saltear los ceros: *hi 123*).
 - **Verde:** se contó. **Amarillo:** ya estaba leído, no se cuenta dos veces. **Rojo:** no se cargó (no existe, anulado, figura vendido, está en otro camión). Los dos últimos se pueden cargar igual y queda anotado.
 - **A mano:** lo que no lleva sticker, o un bidón con el sticker roto (*+ A mano*).
 - **Cerrar carga:** guarda la hora y lo que salió de verdad, al lado de lo que decía la lista. Las diferencias se muestran pero no frenan. Lo que se lee después se suma como **recarga**. **Corregir la salida** la vuelve a abrir.
@@ -69,10 +69,10 @@ Todos los productos llevan sticker menos los envases vacíos. Se cambia en Ajust
 
 Cada sticker lleva dos cosas distintas:
 
-- **Lote** (grande, abajo): la tanda. Son dos letras, que se eligen la primera vez que se imprime el producto, y un número que sube solo: HI1, HI2… Todos los bidones de la tanda dicen el mismo.
-- **Código** (chico, al costado, y adentro del QR): distinto en cada bidón. Es lo que permite saber dónde está cada uno y no contar dos veces el mismo.
+- **Lote** (grande, abajo): la tanda. Son las dos letras del producto, que se eligen la primera vez que se imprime, y un número que sube solo: HI1, HI2… Todos los bidones de la tanda dicen el mismo.
+- **Código** (chico, al costado, y adentro del QR): distinto en cada bidón: las mismas dos letras y seis números que suben de a uno, HI000001, HI000002… Es lo que permite saber dónde está cada uno y no contar dos veces el mismo.
 
-Los códigos de verdad son **DS** + 6 dígitos y nunca se repiten. En modo prueba son **PR** y siguen desde el PR000036, porque los primeros 35 ya están impresos en papel. Quedan solo en ese equipo.
+En modo prueba los números de los códigos arrancan en 900001, para que nunca se confundan con los de verdad, y quedan solo en ese equipo. Los PR000001 a PR000035, que ya están impresos en papel, también son de prueba. DS y PR no se pueden usar como letras de un producto.
 
 | Colección | Qué guarda |
 |---|---|
@@ -80,7 +80,7 @@ Los códigos de verdad son **DS** + 6 dígitos y nunca se repiten. En modo prueb
 | `qr_movimientos` | el historial: impresión, reimpresión, anulación, carga y sacado (después, vuelta y venta). La carga tiene id fijo, código + carga, para no contar dos veces |
 | `qr_impresiones` | cada tanda impresa |
 | `qr_lotes` | letras y último número de cada producto |
-| `qr_contadores` | el último código usado. **No tocar a mano** |
+| `qr_contadores` | el último número usado con cada par de letras. **No tocar a mano** |
 
 ## Para programar
 
