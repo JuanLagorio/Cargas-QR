@@ -3,10 +3,13 @@
 //
 //            Hipoclorito
 //               10L
-//       Lote   ▓▓▓▓▓   Elab.
-//       H125   ▓▓▓▓▓   28/12
-//              ▓▓▓▓▓   2026
-//             DS000123
+//      Código  ▓▓▓▓▓   Elab.
+//        DS    ▓▓▓▓▓   28/12
+//      000123  ▓▓▓▓▓   2026
+//            Lote HI25
+//
+// El lote es lo que mira la gente: va grande. El código es distinto en cada bidón y lo
+// lee el lector: va chico, por si un día hay que escribirlo.
 import { tramosQR } from './qr.js';
 import { crearPDF, anchoTexto } from './pdf.js';
 import { esc } from './util.js';
@@ -67,10 +70,11 @@ export function disponerSticker(c, et) {
   const entra = (t, max) => Math.min(max, anchoLado / anchoTexto(t));
   const [a, m, d] = String(c.elaboracion || '').split('-');
   const izq = centro - xLado, der = centro + xLado;
+  const partes = c.codigo.match(/^[A-Z]{2}(?=\d)|.+$/g); // DS y 000123, en dos renglones
   const textos = [
     ...acomodarNombre(c.nombre, k, centro, radio),
-    { t: 'Lote', x: izq, y: centro - 0.7 * k, tam: entra('Lote', 2 * k) },
-    { t: c.lote, x: izq, y: centro + 2.2 * k, tam: entra(c.lote, 3.2 * k) }
+    { t: 'Código', x: izq, y: centro - 2 * k, tam: entra('Código', 2 * k) },
+    ...partes.map((t, i) => ({ t, x: izq, y: centro + (0.6 + 2.4 * i) * k, tam: entra(t, 2.4 * k) }))
   ];
   if (d) {
     textos.push(
@@ -78,8 +82,8 @@ export function disponerSticker(c, et) {
       { t: d + '/' + m, x: der, y: centro + 0.8 * k, tam: entra(d + '/' + m, 2.8 * k) },
       { t: a, x: der, y: centro + 3.4 * k, tam: entra(a, 2.8 * k) });
   }
-  const yCod = 29.1 * k;
-  textos.push({ t: c.codigo, x: centro, y: yCod, tam: tamanoEnCirculo(c.codigo, yCod, 4 * k, centro, radio) });
+  const yLote = 29.1 * k, lote = 'Lote ' + c.lote;
+  textos.push({ t: lote, x: centro, y: yLote, tam: tamanoEnCirculo(lote, yLote, 4 * k, centro, radio) });
 
   const dx = Number(et.dx) || 0, dy = Number(et.dy) || 0;
   return {
@@ -135,7 +139,7 @@ function anillo(radio, n, lado) {
 }
 
 // Para calibrar la impresora sin gastar códigos: el QR no dice un código válido.
-export const STICKER_PRUEBA = { codigo: 'PRUEBA', nombre: 'Prueba de medida', lote: 'X0', elaboracion: '' };
+export const STICKER_PRUEBA = { codigo: 'PRUEBA', nombre: 'Prueba de medida', lote: 'XX1', elaboracion: '' };
 
 // Con una línea finita a 1 mm del borde: si se ve entera, está bien centrado.
 export function pdfPrueba(et) {

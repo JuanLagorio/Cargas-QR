@@ -28,7 +28,7 @@ function sembrarPrueba(d, usuario) {
   const porProducto = PRUEBA_YA_IMPRESOS / EJEMPLO.length;
   EJEMPLO.forEach(([id, codigo, nombre], i) => {
     const a = armarImpresion({
-      pedido: { id: 'ejemplo' + i, producto: { id, codigo }, nombre, letra: 'X', numero: i + 1, elaboracion: '2026-12-01', cantidad: porProducto },
+      pedido: { id: 'ejemplo' + i, producto: { id, codigo }, nombre, letra: 'EJ', numero: i + 1, elaboracion: '2026-12-01', cantidad: porProducto },
       ultimoCodigo: i * porProducto, lote: null, prefijo: PREFIJO_PRUEBA, usuario, ahora: '2026-12-01T12:00:0' + i + '.000Z'
     });
     d.impresiones[a.impresion.id] = a.impresion;

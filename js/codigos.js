@@ -28,8 +28,17 @@ export function leerCodigo(texto) {
   return m && Number(m[2]) > 0 ? formatoCodigo(m[1], Number(m[2])) : null;
 }
 
+// El lote son dos letras, que se eligen la primera vez que se imprime el producto, y un
+// número que sube solo: HI1, HI2… DS y PR no se pueden usar: se confundirían con un código.
+export const LETRAS_LOTE = 2;
 export function limpiarLetra(texto) {
-  return String(texto || '').toUpperCase().replace(/[^A-ZÑ]/g, '').slice(0, 3);
+  return String(texto || '').toUpperCase().replace(/[^A-ZÑ]/g, '').slice(0, LETRAS_LOTE);
+}
+export function letrasReservadas(letra) {
+  return letra === PREFIJO_REAL || letra === PREFIJO_PRUEBA;
+}
+export function letrasListas(letra) {
+  return String(letra || '').length === LETRAS_LOTE && !letrasReservadas(letra);
 }
 
 export function nombreLote(letra, numero) {
@@ -37,9 +46,9 @@ export function nombreLote(letra, numero) {
 }
 
 // Lotes que se pueden usar para un producto: el que sigue y el último (para
-// imprimir más stickers de la misma tanda). null si todavía no tiene letra.
+// imprimir más stickers de la misma tanda). null si todavía no tiene las letras.
 export function opcionesLote(l) {
-  if (!l || !l.letra) return null;
+  if (!l || !letrasListas(l.letra)) return null;
   const ultimo = Number(l.ultimo) || 0;
   return {
     nuevo: { letra: l.letra, numero: ultimo + 1, nombre: nombreLote(l.letra, ultimo + 1) },
@@ -59,9 +68,9 @@ export function armarImpresion({ pedido, ultimoCodigo, lote, prefijo, usuario, a
   if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > MAX_POR_VEZ) {
     throw new ErrorSticker('cantidad', 'La cantidad tiene que ser entre 1 y ' + MAX_POR_VEZ + '.');
   }
-  if (!letra || !Number.isInteger(numero) || numero < 1) throw new ErrorSticker('lote', 'Falta la letra o el número del lote.');
+  if (!letrasListas(letra) || !Number.isInteger(numero) || numero < 1) throw new ErrorSticker('lote', 'El lote son dos letras (menos DS y PR) y un número.');
   const nombre = nombreLote(letra, numero);
-  if (lote && lote.letra) {
+  if (opcionesLote(lote)) {
     const ultimo = Number(lote.ultimo) || 0;
     const sigueIgual = lote.letra === letra && numero === (pedido.continua ? ultimo : ultimo + 1);
     if (!sigueIgual) {

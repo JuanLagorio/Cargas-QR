@@ -19,7 +19,7 @@ Las pruebas de `tests/aislamiento.test.js` controlan esas reglas.
 | | Qué | Estado |
 |---|---|---|
 | 1 | Programar la carga con la predicción, hoja de carga con QR y traer los datos del programa actual | **Lista** |
-| 2 | Productos y lotes, impresión de stickers | **Lista** (falta cargar las letras de lote) |
+| 2 | Productos y lotes, impresión de stickers | **Lista** |
 | 3 | Salida con lector, también sin señal | **Lista** (falta probarla con el lector y la tablet de verdad) |
 | 4 | Llegada con lector y hoja de control (Mobility a mano) | Falta |
 | 5 | Robot de Mobility | Falta |
@@ -60,12 +60,17 @@ En Hoy, **Cargar con QR** en el reparto (o leer el QR de la hoja). Se leen **tod
 
 Menú **Stickers**:
 
-- **Imprimir**: se elige producto, lote (el que sigue, o seguir con el último), fecha de elaboración y cantidad. Crear un sticker ya lo asigna a ese producto y lote, en estado *En planta*. Sale un PDF con un sticker por página, del tamaño exacto. Hasta 200 por vez. Necesita internet.
+- **Imprimir**: se elige producto, lote, fecha de elaboración y cantidad. Crear un sticker ya lo asigna a ese producto y lote, en estado *En planta*. Sale un PDF con un sticker por página, del tamaño exacto. Hasta 200 por vez. Necesita internet.
 - **Impresos**: buscar por código o lote, imprimir de nuevo (mismos códigos) y anular.
-- **Lotes**: letra, último número y nombre corto de cada producto.
+- **Lotes**: letras, último número y nombre corto de cada producto. No hace falta llenarlo antes: se completa solo al imprimir.
 - **Medida**: diámetro (35 mm), corrimiento y un sticker de prueba que no gasta códigos.
 
 Todos los productos llevan sticker menos los envases vacíos. Se cambia en Ajustes → Productos.
+
+Cada sticker lleva dos cosas distintas:
+
+- **Lote** (grande, abajo): la tanda. Son dos letras, que se eligen la primera vez que se imprime el producto, y un número que sube solo: HI1, HI2… Todos los bidones de la tanda dicen el mismo.
+- **Código** (chico, al costado, y adentro del QR): distinto en cada bidón. Es lo que permite saber dónde está cada uno y no contar dos veces el mismo.
 
 Los códigos de verdad son **DS** + 6 dígitos y nunca se repiten. En modo prueba son **PR** y siguen desde el PR000036, porque los primeros 35 ya están impresos en papel. Quedan solo en ese equipo.
 
@@ -74,7 +79,7 @@ Los códigos de verdad son **DS** + 6 dígitos y nunca se repiten. En modo prueb
 | `qr_codigos` | un documento por sticker: producto, lote, elaboración y estado |
 | `qr_movimientos` | el historial: impresión, reimpresión, anulación, carga y sacado (después, vuelta y venta). La carga tiene id fijo, código + carga, para no contar dos veces |
 | `qr_impresiones` | cada tanda impresa |
-| `qr_lotes` | letra y último número de cada producto |
+| `qr_lotes` | letras y último número de cada producto |
 | `qr_contadores` | el último código usado. **No tocar a mano** |
 
 ## Para programar

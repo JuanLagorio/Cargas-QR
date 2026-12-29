@@ -12,7 +12,7 @@ import { juntarConfig } from '../js/viejo.js';
 import { tramosQR } from '../js/qr.js';
 
 const hipo = { id: 'c4', codigo: '4' };
-const pedido = (x = {}) => ({ id: 'i1', producto: hipo, nombre: 'Hipoclorito 10L', letra: 'H', numero: 125, continua: false, elaboracion: '2026-12-28', cantidad: 3, ...x });
+const pedido = (x = {}) => ({ id: 'i1', producto: hipo, nombre: 'Hipoclorito 10L', letra: 'HI', numero: 125, continua: false, elaboracion: '2026-12-28', cantidad: 3, ...x });
 const nuevo = () => {
   const store = { datos: {}, usuario: 'prueba', persistir() {} };
   return new StickersLocal(store);
@@ -23,7 +23,7 @@ test('códigos: 6 dígitos, y uno más si se pasa de 999999', () => {
   assert.equal(formatoCodigo('DS', 1000000), 'DS1000000');
   assert.equal(leerCodigo(' ds000123\n'), 'DS000123');
   assert.equal(leerCodigo('pr 7'), 'PR000007');
-  ['H125', 'CARGA20261229R1', 'DS', 'DS0', 'PRUEBA', '', null].forEach((x) => assert.equal(leerCodigo(x), null, String(x)));
+  ['HI125', 'CARGA20261229R1', 'DS', 'DS0', 'PRUEBA', '', null].forEach((x) => assert.equal(leerCodigo(x), null, String(x)));
 });
 
 test('todos los productos pueden llevar sticker, menos los envases', () => {
@@ -45,18 +45,19 @@ test('traer los datos del programa actual no pierde lo elegido acá', () => {
 test('lote: sugiere el siguiente y seguir con el último', () => {
   assert.equal(opcionesLote(null), null);
   assert.equal(opcionesLote({ corto: 'x' }), null);
-  const o = opcionesLote({ letra: 'H', ultimo: 125, elaboracion: '2026-12-20' });
-  assert.equal(o.nuevo.nombre, 'H126');
-  assert.equal(o.seguir.nombre, 'H125');
+  assert.equal(opcionesLote({ letra: 'H', ultimo: 3 }), null); // son dos letras
+  const o = opcionesLote({ letra: 'HI', ultimo: 125, elaboracion: '2026-12-20' });
+  assert.equal(o.nuevo.nombre, 'HI126');
+  assert.equal(o.seguir.nombre, 'HI125');
   assert.equal(o.seguir.elaboracion, '2026-12-20');
-  assert.equal(opcionesLote({ letra: 'H', ultimo: 0 }).seguir, null);
-  assert.equal(limpiarLetra(' h1 '), 'H');
+  assert.equal(opcionesLote({ letra: 'HI', ultimo: 0 }).seguir, null);
+  assert.equal(limpiarLetra(' h1i '), 'HI');
 });
 
 test('imprimir asigna: códigos seguidos, EN_PLANTA, con su lote y su historial', () => {
   const a = armarImpresion({ pedido: pedido(), ultimoCodigo: 41, lote: null, prefijo: 'DS', usuario: 'u', ahora: '2026-12-28T10:00:00.000Z' });
   assert.deepEqual(a.codigos.map((c) => c.codigo), ['DS000042', 'DS000043', 'DS000044']);
-  assert.ok(a.codigos.every((c) => c.estado === 'EN_PLANTA' && c.lote === 'H125' && c.productoCodigo === '4'));
+  assert.ok(a.codigos.every((c) => c.estado === 'EN_PLANTA' && c.lote === 'HI125' && c.productoCodigo === '4'));
   assert.deepEqual(a.movimientos.map((m) => m.id), ['DS000042_impresion', 'DS000043_impresion', 'DS000044_impresion']);
   assert.equal(a.ultimoCodigo, 44);
   assert.equal(a.lote.ultimo, 125);
@@ -66,11 +67,11 @@ test('imprimir asigna: códigos seguidos, EN_PLANTA, con su lote y su historial'
 test('no deja cantidades raras ni un lote que ya cambió en otro equipo', () => {
   const armar = (p, lote) => () => armarImpresion({ pedido: pedido(p), ultimoCodigo: 0, lote, prefijo: 'DS', usuario: 'u', ahora: '2026-12-28T10:00:00.000Z' });
   [0, -1, 1.5, MAX_POR_VEZ + 1, NaN].forEach((cantidad) => assert.throws(armar({ cantidad }), { code: 'cantidad' }));
-  assert.throws(armar({ letra: '' }), { code: 'lote' });
-  assert.throws(armar({ numero: 126 }, { letra: 'H', ultimo: 126 }), { code: 'lote-cambio' });
-  assert.throws(armar({ numero: 125, continua: true }, { letra: 'H', ultimo: 126 }), { code: 'lote-cambio' });
-  assert.doesNotThrow(armar({ numero: 126, continua: true }, { letra: 'H', ultimo: 126 }));
-  assert.doesNotThrow(armar({ numero: 127 }, { letra: 'H', ultimo: 126 }));
+  ['', 'H', 'DS', 'PR'].forEach((letra) => assert.throws(armar({ letra }), { code: 'lote' }));
+  assert.throws(armar({ numero: 126 }, { letra: 'HI', ultimo: 126 }), { code: 'lote-cambio' });
+  assert.throws(armar({ numero: 125, continua: true }, { letra: 'HI', ultimo: 126 }), { code: 'lote-cambio' });
+  assert.doesNotThrow(armar({ numero: 126, continua: true }, { letra: 'HI', ultimo: 126 }));
+  assert.doesNotThrow(armar({ numero: 127 }, { letra: 'HI', ultimo: 126 }));
 });
 
 test('modo prueba: usa PR, sigue desde el 36 y no repite aunque se toque dos veces', async () => {
@@ -79,10 +80,10 @@ test('modo prueba: usa PR, sigue desde el 36 y no repite aunque se toque dos vec
   assert.deepEqual([i1.desde, i1.hasta], ['PR000036', 'PR000038']);
   const otraVez = await s.crear(pedido());
   assert.equal(otraVez.desde, 'PR000036');
-  assert.equal((await s.getImpresiones()).filter((i) => i.lote === 'H125').length, 1);
+  assert.equal((await s.getImpresiones()).filter((i) => i.lote === 'HI125').length, 1);
   const i2 = await s.crear(pedido({ id: 'i2', continua: true, cantidad: 2 }));
   assert.equal(i2.desde, 'PR000039');
-  assert.equal((await s.getCodigos({ lote: 'H125' })).length, 5);
+  assert.equal((await s.getCodigos({ lote: 'HI125' })).length, 5);
 });
 
 test('modo prueba: los 35 PR que ya están en papel existen, en planta', async () => {
@@ -109,13 +110,13 @@ test('guardar la letra no borra el resto del lote', async () => {
   const s = nuevo();
   await s.crear(pedido());
   await s.guardarLotes({ c4: { corto: 'Hipo 10' } });
-  assert.deepEqual((await s.getLotes()).c4, { letra: 'H', ultimo: 125, elaboracion: '2026-12-28', corto: 'Hipo 10' });
+  assert.deepEqual((await s.getLotes()).c4, { letra: 'HI', ultimo: 125, elaboracion: '2026-12-28', corto: 'Hipo 10' });
 });
 
 test('sticker: todo entra en el círculo y nada pisa el QR, con cualquier producto y medida', () => {
   const nombres = productosIniciales().map((p) => p.nombre + (p.medida ? ' ' + p.medida : ''));
   [25, 30, 35, 40, 50].forEach((diametro) => nombres.forEach((nombre) => {
-    const s = disponerSticker({ codigo: 'DS000123', nombre, lote: 'SMO1250', elaboracion: '2026-12-28' }, { diametro, dx: 0, dy: 0 });
+    const s = disponerSticker({ codigo: 'DS000123', nombre, lote: 'WM12500', elaboracion: '2026-12-28' }, { diametro, dx: 0, dy: 0 });
     const c = diametro / 2;
     const qr = { x1: Math.min(...s.rects.map((r) => r.x)), x2: Math.max(...s.rects.map((r) => r.x + r.w)), y1: Math.min(...s.rects.map((r) => r.y)), y2: Math.max(...s.rects.map((r) => r.y + r.h)) };
     s.textos.forEach((t) => {
@@ -129,10 +130,17 @@ test('sticker: todo entra en el círculo y nada pisa el QR, con cualquier produc
 });
 
 test('sticker de 35 mm: cada cuadradito del QR son 5 puntos justos de la impresora', () => {
-  const s = disponerSticker({ codigo: 'DS000123', nombre: 'Hipoclorito 10L', lote: 'H125', elaboracion: '2026-12-28' }, { diametro: 35, dx: 0, dy: 0 });
+  const s = disponerSticker({ codigo: 'DS000123', nombre: 'Hipoclorito 10L', lote: 'HI125', elaboracion: '2026-12-28' }, { diametro: 35, dx: 0, dy: 0 });
   assert.equal(tramosQR('DS000123', 'H').n, 21);
   s.rects.forEach((r) => [r.x, r.y, r.w, r.h].forEach((v) => assert.ok(Math.abs(v * 8 - Math.round(v * 8)) < 1e-6, String(v))));
   assert.equal(Math.min(...s.rects.map((r) => r.h)), 0.625);
+});
+
+test('sticker: el lote va grande y el código chico, enteros', () => {
+  const s = disponerSticker({ codigo: 'DS000123', nombre: 'Hipoclorito 10L', lote: 'HI25', elaboracion: '2026-12-28' }, { diametro: 35, dx: 0, dy: 0 });
+  const tam = (t) => s.textos.find((x) => x.t === t).tam;
+  assert.ok(tam('Lote HI25') >= 3.5 && tam('Lote HI25') > 1.5 * tam('000123'));
+  assert.ok(tam('DS') >= 1.9 && tam('000123') >= 1.9); // se tiene que poder leer para escribirlo a mano
 });
 
 test('PDF: una página por sticker, del tamaño justo, con el índice bien armado', () => {
