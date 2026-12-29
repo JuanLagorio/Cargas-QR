@@ -130,8 +130,32 @@ export function movimientoCarga({ codigo, c, cargaId, paso, anomalia, usuario, a
   return {
     id: codigo + '_carga_' + cargaId, codigo, tipo: 'carga', paso, cargaId, cuando: ahora, usuario,
     productoId: c ? c.productoId : null, nombre: c ? c.nombre : '', lote: c ? c.lote : '',
-    antes: c ? { estado: c.estado, cargaId: c.cargaId || null } : null,
+    antes: comoEstaba(c),
     ...(anomalia ? { anomalia } : {}), ...(c ? {} : { porConfirmar: true })
+  };
+}
+
+// En planta, cargaId dice de qué camión volvió: para deshacer una lectura no importa.
+export function comoEstaba(c) {
+  return c ? { estado: c.estado, cargaId: c.estado === 'EN_PLANTA' ? null : c.cargaId || null } : null;
+}
+
+// Un bidón leído al volver. También con id fijo.
+//  c: lo que se sabe del código, o el movimiento de carga con el que salió
+export function movimientoVuelta({ codigo, c, cargaId, anomalia, usuario, ahora }) {
+  return {
+    id: codigo + '_vuelta_' + cargaId, codigo, tipo: 'vuelta', cargaId, cuando: ahora, usuario,
+    productoId: c ? c.productoId : null, nombre: c ? c.nombre : '', lote: c ? c.lote : '',
+    antes: c ? (c.estado ? comoEstaba(c) : { estado: 'EN_CAMION', cargaId }) : null,
+    ...(anomalia ? { anomalia } : {}), ...(c ? {} : { porConfirmar: true })
+  };
+}
+
+// Salió y no volvió. m: el movimiento de carga
+export function movimientoVenta(m, usuario, ahora) {
+  return {
+    id: m.codigo + '_venta_' + m.cargaId, codigo: m.codigo, tipo: 'venta', cargaId: m.cargaId, cuando: ahora, usuario,
+    productoId: m.productoId, nombre: m.nombre || '', lote: m.lote || ''
   };
 }
 

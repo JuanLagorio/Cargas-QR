@@ -1,6 +1,6 @@
 // ── Lector de códigos (funciona como un teclado) y sonidos ─────────────────
 
-const COMPLETO = /^\s*((DS|PR)\d{6,9}|CARGA\d{8}[A-Z0-9]+)\s*$/i;
+const COMPLETO = /^\s*([A-Z]{2}\d{6}|CARGA\d{8}[A-Z0-9]+)\s*$/i;
 
 // Un campo invisible que siempre tiene el foco: lo que "escribe" el lector cae ahí, sin
 // que aparezca el teclado de la tablet. Devuelve la función para apagarlo.

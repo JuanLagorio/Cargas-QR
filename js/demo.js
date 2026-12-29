@@ -5,6 +5,7 @@
 // y la recarga cubre lo que faltó. Así se ve cómo mejora con el uso.
 
 import { predecirProducto, historialDe } from './predict.js';
+import { cargado, vueltaContada } from './calc.js';
 import { hoyISO, sumarDias, diaSemana, jornadaId } from './util.js';
 
 function generador(semilla) {
@@ -90,4 +91,22 @@ export function generarDemo(config) {
     });
   }
   return jornadas;
+}
+
+// Lo que en el uso real llega de Registro de Ventas: uno de cada cuatro productos tiene
+// algunas unidades vendidas sin factura.
+const conVentas = (j) => Object.entries((j && j.items) || {})
+  .map(([pid, it]) => [pid, cargado(it) - (Number(it.vuelta) || 0)]).filter(([, n]) => n > 0);
+
+export function ventasDeEjemplo(j) {
+  const porProducto = {};
+  if (vueltaContada(j)) conVentas(j).forEach(([pid, n], i) => { if (i % 4 === 0) porProducto[pid] = Math.min(n, 1 + (i / 4) % 3); });
+  return { porProducto, sinEnlazar: {}, jornadas: 1, abiertas: 0, vendedores: [] };
+}
+
+// Y lo facturado en Mobility: coincide con lo que se fue, salvo dos productos.
+export function mobilityDeEjemplo(j) {
+  const fact = {};
+  conVentas(j).forEach(([pid, n], i) => { fact[pid] = Math.max(0, n - (Number(j.items[pid].sinFact) || 0) + (i === 1 ? -1 : i === 2 ? 1 : 0)); });
+  return fact;
 }

@@ -151,12 +151,6 @@ export async function render({ app, main }) {
           'en esas mismas fechas el año pasado (por ejemplo, diciembre contra noviembre).</p>' +
       '</section>' +
 
-      '<section class="bloque"><h2>Control con facturación</h2>' +
-        '<label class="interruptor"><input type="checkbox" id="cfg-fact"' + (cfg.facturacion ? ' checked' : '') + '><span>Comparar lo vendido con lo facturado</span></label>' +
-        '<p class="sutil">Apagado, el último paso de la planilla es solo el cierre del día (lo vendido y las notas). ' +
-          'Prendido, aparece la columna Facturado, se puede pegar la facturación desde Excel y el panel marca las diferencias.</p>' +
-      '</section>' +
-
       '<section class="bloque"><h2>Productos</h2>' +
         '<p class="sutil">Desactivá los que no salen en reparto (no se borran: el historial queda). Con <b>Sticker</b> marcado, el producto aparece para imprimirle QR. Conviene que los nombres sean como en la planilla de papel, así se importa el historial sin problemas.</p>' +
         '<div id="lista-productos">' + htmlProductos() + '</div>' +
@@ -251,7 +245,6 @@ export async function render({ app, main }) {
     if (prod && t.dataset.campo === 'cat') { cfg.productos[prod.dataset.prod].cat = t.value; marcarSucio(); }
     if (t.id === 'cfg-semanas') { cfg.prediccion.semanas = Number(t.value); marcarSucio(); }
     if (t.id === 'cfg-margen') { cfg.prediccion.margen = Number(t.value); marcarSucio(); }
-    if (t.id === 'cfg-fact') { cfg.facturacion = t.checked; marcarSucio(); }
     if (t.dataset.foto != null && t.files[0]) {
       const i = Number(t.dataset.foto);
       achicarFoto(t.files[0]).then((dataUrl) => {

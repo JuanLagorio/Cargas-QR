@@ -1,9 +1,12 @@
 // ── Planilla de una jornada: Salida → Recarga → Vuelta → Control ───────────
 import { esc, fmt, fmtSigno, num, normalizar, capitalizar, fechaLarga, fechaCorta,
   sumarDias, debounce, jornadaId, DIAS_PLURAL, diaSemana, hoyISO } from '../util.js';
-import { estado, totales, controlFacturacion, filaProducto, cargado, tieneMovimiento } from '../calc.js';
+import {
+  estado, totales, controlFacturacion, filaProducto, cargado, tieneMovimiento, seControla, hayFacturacion, textoDiferencia
+} from '../calc.js';
 import { predecirJornada } from '../predict.js';
 import { leerFacturacion } from '../importar.js';
+import { mobilityDeEjemplo } from '../demo.js';
 import { ordenarProductos } from '../catalogo.js';
 import { fusionar } from '../store.js';
 import { datosHoja, imprimirHojas, planillaImprimible, CAMPOS_DATOS, datosDelDia, datosPrevios, valoresUsados } from '../hojas.js';
@@ -21,13 +24,13 @@ const AYUDA = {
   salida: 'La app sugiere cuánto cargar según lo que se vendió otros días iguales. Ajustá lo que haga falta y confirmá la carga.',
   recarga: 'Sumá lo que se agrega al camión por pedidos que la app no conocía: tocá +1 o +2 en cada producto.',
   vuelta: 'Anotá cuánto volvió de cada producto. Lo que quede vacío se toma como 0 (se vendió todo).',
-  control: 'Lo vendido (salida + recarga − vuelta) tiene que coincidir con lo facturado. Las diferencias quedan marcadas.',
-  cierre: 'Revisá lo vendido de cada producto (salida + recarga − vuelta), anotá lo que haga falta y cerrá la jornada.',
+  control: 'Lo que se fue (salió menos volvió) tiene que coincidir con lo vendido: lo facturado en Mobility más lo vendido sin factura.',
+  cierre: 'Lo que se fue de cada producto (salió menos volvió). Esta planilla viene del programa actual: no se compara con las ventas.',
   grilla: 'Toda la planilla junta, como la hoja impresa. Sirve también para pasar planillas viejas a mano.'
 };
 
 function pasoInicial(e) {
-  return { pendiente: 'salida', borrador: 'salida', lista: 'salida', cargando: 'salida', ruta: 'recarga', vuelta: 'control', cerrada: 'control' }[e];
+  return { pendiente: 'salida', borrador: 'salida', lista: 'salida', cargando: 'salida', ruta: 'recarga', contando: 'vuelta', vuelta: 'control', cerrada: 'control' }[e];
 }
 
 const ahoraISO = () => new Date().toISOString();
@@ -37,7 +40,6 @@ export async function render({ app, main, params, sigueVigente }) {
   const id = jornadaId(fecha, repartoId);
   const reparto = app.reparto(repartoId);
   const opts = app.config.prediccion;
-  const conFact = app.conFacturacion(); // comparar con facturación (Ajustes)
 
   main.innerHTML = '<div class="vacio sutil">Calculando la carga sugerida…</div>';
   await app.asegurarHistorial(fecha);
@@ -50,6 +52,7 @@ export async function render({ app, main, params, sigueVigente }) {
   // ── Estado local ─────────────────────────────────────────────────────────
   let j = app.cache.get(id) ? structuredClone(app.cache.get(id)) : null;
   let baseNueva = false;
+  const conFact = () => seControla(j); // ¿se compara con las ventas? (las traídas del programa actual, no)
   let pend = {};          // cambios sin guardar: { productoId: { campo: valor } }
   let pendOtros = {};     // otros campos (pasos, notas)
   let paso = params.paso && PASOS.some((p) => p.id === params.paso) ? params.paso : pasoInicial(estado(j));
@@ -77,14 +80,16 @@ export async function render({ app, main, params, sigueVigente }) {
   // cierra la carga con QR o se confirma la salida a mano.
   const listaConfirmada = () => !!(j && j.pasos && j.pasos.lista);
   const cargando = () => estado(j) === 'cargando';
+  const contando = () => estado(j) === 'contando'; // se están leyendo los bidones que volvieron
   const enlaceQR = '#/salida/' + fecha + '/' + encodeURIComponent(repartoId);
+  const enlaceVuelta = '#/vuelta/' + fecha + '/' + encodeURIComponent(repartoId);
   const vueltaConfirmada = () => !!(j && j.pasos && (j.pasos.vuelta || j.pasos.cierre));
   const cerrada = () => !!(j && j.pasos && j.pasos.cierre);
   // Después de confirmar, la salida y la vuelta quedan fijas (para no cambiarlas
   // de un toque sin querer); se corrigen con el botón Editar.
   const editando = { salida: false, vuelta: false };
   const fija = (campo) => (campo === 'salida' && (salidaConfirmada() || listaConfirmada() || cargando()) && !editando.salida) ||
-    (campo === 'vuelta' && vueltaConfirmada() && !editando.vuelta);
+    (campo === 'vuelta' && (vueltaConfirmada() || contando()) && !editando.vuelta);
   const sugerido = (pid) => (preds[pid] ? preds[pid].sugerido : null);
   function salidaMostrada(pid) {
     const v = it(pid).salida;
@@ -122,16 +127,16 @@ export async function render({ app, main, params, sigueVigente }) {
   function cambiar(pid, campo, valor) {
     if (!j) crearBase();
     if (valor != null) valor = Math.max(0, Math.round(valor));
-    j.items[pid] = { ...(j.items[pid] || {}), [campo]: valor };
-    pend[pid] = { ...(pend[pid] || {}), [campo]: valor };
-    // recarga leída con QR: lo que se cambia acá es la parte a mano
-    const x = j.items[pid];
-    if (campo === 'recarga' && (x.recQR != null || x.aManoRec != null)) {
-      const aManoRec = Math.max(0, (valor || 0) - (x.recQR || 0));
-      x.aManoRec = aManoRec;
-      pend[pid].aManoRec = aManoRec;
-    }
-    actualizarFila(pid);
+    const antes = j.items[pid] || {};
+    const habiaVentas = hayFacturacion(j);
+    const cambio = { [campo]: valor };
+    // Lo leído con QR no se toca: lo que se cambia acá es la parte a mano.
+    if (campo === 'recarga' && (antes.recQR != null || antes.aManoRec != null)) cambio.aManoRec = Math.max(0, (valor || 0) - (antes.recQR || 0));
+    if (campo === 'salida' && j.salidaQR) cambio.aMano = (antes.aMano || 0) + (valor || 0) - (antes.salida || 0);
+    if (campo === 'vuelta' && j.vueltaQR) cambio.aManoV = (valor || 0) - (antes.volQR || 0);
+    j.items[pid] = { ...antes, ...cambio };
+    pend[pid] = { ...(pend[pid] || {}), ...cambio };
+    if (hayFacturacion(j) !== habiaVentas) actualizarControl(); else actualizarFila(pid);
     pintarPie();
     pintarCabecera();
     guardarLuego();
@@ -173,7 +178,7 @@ export async function render({ app, main, params, sigueVigente }) {
     j = fusionar(fusionar(remoto, { items: pend }), pendOtros);
     app.cache.set(id, remoto);
     // si desde otro equipo se confirmó, reabrió o cerró, cambia lo que se puede editar
-    if (estado(j) !== antes) { pintarTabs(); pintarLista(); }
+    if (estado(j) !== antes) { pintarTabs(); pintarLista(); cargarVentas(); }
     else document.querySelectorAll('#lista [data-id]').forEach((el) => actualizarFila(el.dataset.id));
     pintarPie();
     pintarCabecera();
@@ -226,7 +231,12 @@ export async function render({ app, main, params, sigueVigente }) {
         (p.n ? '<span class="tab-n">' + (hecho ? ico('ok') : p.n) + '</span>' : '') +
         '<span>' + p.nombre + '</span></button>';
     }).join('');
-    let ayuda = paso === 'control' && !conFact ? AYUDA.cierre : AYUDA[paso];
+    // En el celular no entran todos: que el paso en el que se está quede a la vista.
+    const tabs = $('#tabs');
+    const activo = tabs.querySelector('.activo').getBoundingClientRect();
+    const marco = tabs.getBoundingClientRect();
+    tabs.scrollLeft += activo.left + activo.width / 2 - marco.left - marco.width / 2;
+    let ayuda = paso === 'control' && !conFact() ? AYUDA.cierre : AYUDA[paso];
     if ((paso === 'salida' && salidaConfirmada()) || (paso === 'vuelta' && vueltaConfirmada())) {
       const nombre = paso === 'salida' ? 'salida' : 'vuelta';
       ayuda = editando[paso]
@@ -238,15 +248,16 @@ export async function render({ app, main, params, sigueVigente }) {
         : cargando() ? 'El camión se está cargando. La salida queda confirmada al tocar Cerrar carga.'
           : 'La lista está confirmada. Al cargar el camión, tocá Cargar con QR y leé los bidones.';
     }
+    if (paso === 'vuelta' && contando()) ayuda = 'Se está contando con QR. Los números quedan acá cuando se toque Cerrar vuelta.';
     $('#ayuda').textContent = ayuda;
   }
 
   function pintarHerramientas() {
     let toggle = '';
     if (paso === 'salida' || paso === 'grilla') toggle = '<label class="interruptor"><input type="checkbox" id="f-ceros"' + (filtro.ocultarCeros ? ' checked' : '') + '><span>Ocultar los que van en 0</span></label>';
-    if (paso === 'control' && conFact) toggle = '<label class="interruptor"><input type="checkbox" id="f-dif"' + (filtro.soloDif ? ' checked' : '') + '><span>Solo diferencias</span></label>';
-    const extra = paso === 'control' && conFact
-      ? '<button class="btn btn-sec btn-chico" id="btn-pegar">' + ico('pegar') + '<span>Pegar facturación</span></button>'
+    if (paso === 'control' && conFact()) toggle = '<label class="interruptor"><input type="checkbox" id="f-dif"' + (filtro.soloDif ? ' checked' : '') + '><span>Solo diferencias</span></label>';
+    const extra = paso === 'control' && conFact() && vueltaConfirmada() && !cerrada()
+      ? '<button class="btn btn-sec btn-chico" id="btn-pegar">' + ico('pegar') + '<span>Pegar de Mobility</span></button>'
       : '';
     $('#herramientas').innerHTML =
       '<div class="buscador">' + ico('buscar') +
@@ -322,22 +333,22 @@ export async function render({ app, main, params, sigueVigente }) {
       ctrl = stepper(p, 'recarga', x.recarga ?? null, { botones: [-1, 1, 2] });
     } else if (paso === 'vuelta') {
       ref = '<span class="ref">Cargó <b>' + fmt(f.cargado) + '</b>' + (x.recarga ? ' <span class="sutil">(' + fmt(x.salida ?? 0) + ' + ' + x.recarga + ')</span>' : '') + '</span>';
-      ctrl = fija('vuelta') ? valorFijo(x.vuelta ?? 0)
+      ctrl = fija('vuelta') ? valorFijo(contando() ? null : x.vuelta ?? 0)
         : stepper(p, 'vuelta', x.vuelta ?? null, { clase: (x.vuelta ?? 0) > f.cargado ? 'error' : '' });
     } else if (paso === 'control') {
       ref = '<span class="ref ref-control">' +
-        '<span>Cargó <b>' + fmt(f.cargado) + '</b></span>' +
+        '<span>Salió <b>' + fmt(f.cargado) + '</b></span>' +
         '<span>Volvió <b>' + fmt(x.vuelta ?? (vueltaConfirmada() ? 0 : null)) + '</b></span>' +
-        '<span>Vendió <b class="vendido">' + fmt(f.vendido) + '</b><span data-rv></span></span></span>';
-      if (conFact) ctrl = '<label class="fact"><span>Facturado</span>' +
-        '<input type="text" inputmode="numeric" pattern="[0-9]*" data-campo="fact" value="' + (x.fact ?? '') + '" placeholder="0" aria-label="Facturado – ' + esc(p.nombre) + '" /></label>' +
+        '<span>Se fue <b class="vendido">' + fmt(f.vendido) + '</b>' + (conFact() ? '' : '<span data-rv></span>') + '</span></span>';
+      if (conFact()) ctrl = '<span data-rv></span><label class="fact"><span>Facturado</span>' +
+        '<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-campo="fact" value="' + (x.fact ?? '') + '" placeholder="0" aria-label="Facturado – ' + esc(p.nombre) + '"' + (cerrada() ? ' disabled' : '') + ' /></label>' +
         '<span class="celda-dif" data-dif></span>';
     }
     return '<div class="fila fila-' + paso + '" data-id="' + p.id + '">' + prod + '<div class="fila-ref">' + ref + '</div><div class="fila-ctrl">' + ctrl + '</div></div>';
   }
 
   function filaGrilla(p) {
-    const inp = (campo, v, extra = '') => '<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-campo="' + campo + '" value="' + (v == null ? '' : v) + '" placeholder="0" class="' + extra + '" aria-label="' + campo + ' – ' + esc(p.nombre) + '" />';
+    const inp = (campo, v, extra = '') => '<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-campo="' + campo + '" value="' + (v == null ? '' : v) + '" placeholder="0" class="' + extra + '" aria-label="' + campo + ' – ' + esc(p.nombre) + '"' + (campo === 'vuelta' && contando() ? ' disabled' : '') + ' />';
     const x = it(p.id);
     return '<tr data-id="' + p.id + '">' +
       '<th scope="row"><span class="fila-prod">' + miniatura(p) + '<span class="fila-nombre">' + nombreProducto(p) + '</span></span></th>' +
@@ -346,7 +357,7 @@ export async function render({ app, main, params, sigueVigente }) {
       '<td>' + inp('recarga', x.recarga) + '</td>' +
       '<td>' + inp('vuelta', x.vuelta) + '</td>' +
       '<td class="num c-vendido"><span data-vendido></span><span data-rv></span></td>' +
-      (conFact ? '<td>' + inp('fact', x.fact) + '</td><td class="num" data-dif></td>' : '') + '</tr>';
+      (conFact() ? '<td>' + inp('fact', x.fact) + '</td><td class="num" data-dif></td>' : '') + '</tr>';
   }
 
   function pintarLista() {
@@ -369,14 +380,15 @@ export async function render({ app, main, params, sigueVigente }) {
     if (paso === 'grilla') {
       html += '<div class="tabla-scroll"><table class="tabla grilla"><thead><tr>' +
         '<th scope="col">Producto</th><th scope="col" class="num">Sug.</th><th scope="col">Salida</th><th scope="col">Recarga</th>' +
-        '<th scope="col">Vuelta</th><th scope="col" class="num">Vendió</th>' +
-        (conFact ? '<th scope="col">Facturado</th><th scope="col" class="num">Dif.</th>' : '') +
+        '<th scope="col">Vuelta</th><th scope="col" class="num">Se fue</th>' +
+        (conFact() ? '<th scope="col">Facturado</th><th scope="col" class="num">Dif.</th>' : '') +
         '</tr></thead><tbody>' + ps.map(filaGrilla).join('') + '</tbody></table></div>';
     } else {
       html += '<div class="grupo">' + ps.map(fila).join('') + '</div>';
     }
     if (paso === 'control') {
-      html += '<label class="campo notas"><span>Notas de la jornada</span><textarea id="notas" rows="2" placeholder="Ej.: se rompió una lavandina, cliente pagó al otro día…">' + esc((j && j.notas) || '') + '</textarea></label>';
+      html += '<div class="notas"><label class="campo"><span>Nota</span><textarea id="notas" rows="2" placeholder="Ej.: se regaló una lavandina, se rompió un bidón…">' + esc((j && j.notas) || '') + '</textarea></label>' +
+        (conFact() ? '<label class="campo"><span>Quién controló</span><input type="text" data-dato="controlo" autocomplete="off" value="' + esc(datosDelDia(app, j, fecha, repartoId).controlo || '') + '" /></label>' : '') + '</div>';
     }
     lista.innerHTML = html;
     lista.querySelectorAll('[data-id]').forEach((el) => actualizarFila(el.dataset.id));
@@ -400,7 +412,21 @@ export async function render({ app, main, params, sigueVigente }) {
       return '<div class="aviso">' + ico('info') + '<p>Para ver lo vendido, primero confirmá la vuelta.</p>' +
         '<button class="btn btn-sec btn-chico" data-ir="vuelta">Ir a la vuelta</button></div>';
     }
-    return '';
+    if (!conFact()) return '';
+    const raros = (j.anomalias || []).map((a) => '<b>' + esc(a.codigo) + '</b>' + (porId[a.productoId] ? ' ' + esc(porId[a.productoId].nombre) : ''));
+    const aviso = raros.length ? '<div class="aviso">' + ico('alerta') + '<p>Volvieron sin figurar en la salida: ' + raros.join(', ') + '.</p></div>' : '';
+    if (hayFacturacion(j)) return aviso;
+    if (cerrada()) return aviso + '<div class="aviso">' + ico('info') + '<p><b>Ventas pendientes.</b> Se cerró sin lo facturado en Mobility: para cargarlo, tocá Reabrir.</p></div>';
+    return aviso + '<div class="aviso" id="aviso-ventas">' + ico('info') + '<p><b>Ventas pendientes.</b> Falta lo facturado en Mobility de este reparto: pegalo desde Excel o anotalo en cada producto.</p>' +
+      '<span class="aviso-botones"><button class="btn btn-sec btn-chico" id="btn-sin-mobility">No hubo nada facturado</button>' +
+      (app.store.modo === 'prueba' ? '<button class="btn btn-sec btn-chico" id="btn-ejemplo">Llenar con un ejemplo</button>' : '') + '</span></div>';
+  }
+
+  // Al llegar las ventas (o al sacarlas) cambian las diferencias de todos los productos.
+  function actualizarControl() {
+    const aviso = $('#aviso-ventas');
+    if (aviso && hayFacturacion(j)) aviso.remove();
+    raiz.querySelectorAll('#lista [data-id]').forEach((el) => actualizarFila(el.dataset.id));
   }
 
   // Actualiza una fila sin redibujar la lista (para no perder el foco).
@@ -413,7 +439,7 @@ export async function render({ app, main, params, sigueVigente }) {
       const c = inp.dataset.campo;
       // El valor no se toca mientras se está escribiendo; los avisos sí.
       if (inp !== document.activeElement) {
-        const v = c === 'salida' ? salidaMostrada(pid) : x[c];
+        const v = c === 'salida' ? salidaMostrada(pid) : c === 'fact' && x.fact == null && j && j.sinMobility ? 0 : x[c];
         inp.value = v == null ? '' : v;
       }
       if (c === 'salida') {
@@ -428,7 +454,7 @@ export async function render({ app, main, params, sigueVigente }) {
     });
     const fijo = el.querySelector('[data-fijo]');
     if (fijo) {
-      const v = paso === 'salida' ? salidaMostrada(pid) : (x.vuelta ?? 0);
+      const v = paso === 'salida' ? salidaMostrada(pid) : contando() ? null : (x.vuelta ?? 0);
       fijo.textContent = v == null ? '–' : v;
     }
     const vEl = el.querySelector('[data-vendido]');
@@ -441,10 +467,10 @@ export async function render({ app, main, params, sigueVigente }) {
     if (d) {
       // El contenedor (celda o span) no se toca; la marca va adentro.
       if (f.diferencia == null) d.innerHTML = paso === 'grilla' ? '' : '<span class="sutil chico">—</span>';
-      else if (f.diferencia === 0) d.innerHTML = '<span class="dif dif-ok">' + ico('ok') + '<span class="sr">coincide</span></span>';
+      else if (f.diferencia === 0) d.innerHTML = '<span class="dif dif-ok">' + ico('ok') + '<span>0</span></span>';
       else {
-        const t = f.diferencia > 0 ? 'Se vendió más de lo facturado' : 'Se facturó más de lo vendido';
-        d.innerHTML = '<span class="dif dif-mal" title="' + t + '">' + ico('alerta') + '<span>' + fmtSigno(f.diferencia) + '</span></span>';
+        const t = f.diferencia > 0 ? 'Se fue del camión y no figura vendido' : 'Figura vendido y no se fue del camión';
+        d.innerHTML = '<span class="dif dif-mal" title="' + t + '">' + ico('alerta') + '<span>' + textoDiferencia(f.diferencia) + '</span></span>';
       }
     }
     const ref = el.querySelector('.fila-ref .ref b');
@@ -458,6 +484,10 @@ export async function render({ app, main, params, sigueVigente }) {
   // Si no anotaron nada de ese producto, no va "(0)": queda solo lo vendido.
   // Resaltado si no coincide.
   function parentesis(pid, vendido) {
+    if (conFact()) { // ya sumado en lo vendido
+      const s = it(pid).sinFact || 0;
+      return s ? '<span class="rv" title="Anotado en Registro de Ventas">' + (paso === 'grilla' ? ' (' + fmt(s) + ')' : fmt(s) + ' sin factura') + '</span>' : '';
+    }
     const n = hayVentas() ? rv.porProducto[pid] || 0 : 0;
     if (!n) return '';
     const distinto = vendido != null && n !== vendido;
@@ -481,12 +511,15 @@ export async function render({ app, main, params, sigueVigente }) {
         .map((p) => [p.nombre + (p.medida ? ' ' + p.medida : ''), rv.porProducto[p.id]])
       : [];
     const sinEnlazar = Object.entries(rv.sinEnlazar);
+    const cambio = conFact() && cerrada() && j.sinFactGuardado && productos.some((p) => (rv.porProducto[p.id] || 0) !== (it(p.id).sinFact || 0));
+    if (conFact() && !rv.abiertas && !sinEnlazar.length && !cambio) { cont.innerHTML = ''; return; } // cada producto ya lo dice
     cont.innerHTML = '<div class="aviso aviso-rv">' + ico('info') + '<div>' +
-      '<p>Entre paréntesis, lo anotado en <b>Registro de Ventas</b>' +
+      '<p>' + (conFact() ? 'Las ventas sin factura salen de <b>Registro de Ventas</b>' : 'Entre paréntesis, lo anotado en <b>Registro de Ventas</b>') +
         (rv.vendedores.length ? ' (' + esc(rv.vendedores.join(', ')) + ')' : '') +
-        '. Resaltado, lo que no coincide con lo vendido.' +
+        (conFact() ? '.' : '. Resaltado, lo que no coincide con lo vendido.') +
+        (cambio ? ' <b>Cambiaron después de cerrar esta jornada:</b> para actualizarlas, tocá Reabrir.' : '') +
         (rv.abiertas ? ' <b>Todavía no finalizaron la jornada de ventas.</b>' : '') + '</p>' +
-      (sinCarga.length ? '<p>Anotado sin carga en la planilla: ' + lista(sinCarga) + '.</p>' : '') +
+      (sinCarga.length && !conFact() ? '<p>Anotado sin carga en la planilla: ' + lista(sinCarga) + '.</p>' : '') +
       (sinEnlazar.length ? '<p>Anotado de productos que la planilla no tiene: ' + lista(sinEnlazar) + '.</p>' : '') +
     '</div></div>';
   }
@@ -497,9 +530,33 @@ export async function render({ app, main, params, sigueVigente }) {
     const r = await app.ventasRegistradas(fecha, repartoId);
     if (!r || !sigueVigente()) return; // sin conexión: queda lo que había
     rv = r;
+    const nuevos = guardarSinFactura();
     pintarVentas();
-    raiz.querySelectorAll('#lista [data-id]').forEach((el) => actualizarFila(el.dataset.id));
+    if (nuevos && !escribiendo()) pintarLista(); // algo vendido que no salió en la carga
+    else raiz.querySelectorAll('#lista [data-id]').forEach((el) => actualizarFila(el.dataset.id));
     pintarPie();
+  }
+  const escribiendo = () => !!document.activeElement && raiz.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+
+  // Lo vendido sin factura queda guardado en la planilla: la hoja de control sale igual sin
+  // internet y, una vez cerrada la jornada, no cambia sola. Devuelve si apareció un producto.
+  function guardarSinFactura() {
+    if (!vueltaConfirmada() || cerrada() || !conFact()) return false;
+    let nuevos = false;
+    let hay = false;
+    productos.forEach((p) => {
+      const n = rv.porProducto[p.id] || 0;
+      if (n === (it(p.id).sinFact || 0)) return;
+      if (!tieneMovimiento(it(p.id))) nuevos = true;
+      hay = true;
+      j.items[p.id] = { ...(j.items[p.id] || {}), sinFact: n };
+      pend[p.id] = { ...(pend[p.id] || {}), sinFact: n };
+    });
+    const otros = Object.entries(rv.sinEnlazar).map(([nombre, n]) => ({ nombre, n }));
+    if (JSON.stringify(otros) !== JSON.stringify(j.sinFactOtros || [])) { cambiarOtros({ sinFactOtros: otros }); hay = true; }
+    if (!j.sinFactGuardado) { cambiarOtros({ sinFactGuardado: true }); hay = true; }
+    if (hay) guardarAhora();
+    return nuevos;
   }
 
   // ── Pie con totales y el botón del paso ──────────────────────────────────
@@ -540,7 +597,10 @@ export async function render({ app, main, params, sigueVigente }) {
       const contados = cargados.filter((p) => it(p.id).vuelta != null).length;
       texto = 'Contados <b>' + contados + '</b> de ' + cargados.length + ' · volvieron <b>' + fmt(t.vuelta) + '</b>';
       if (!vueltaConfirmada()) {
-        boton = '<button class="btn btn-primario" data-accion="confirmar-vuelta">' + ico('ok') + 'Confirmar vuelta</button>';
+        const qr = (clase) => '<a class="btn ' + clase + '" href="' + enlaceVuelta + '">' + ico('qr') + (contando() ? 'Seguir con la vuelta' : 'Contar con QR') + '</a>';
+        const aMano = (clase) => '<button class="btn ' + clase + '" data-accion="confirmar-vuelta">' + ico('ok') + 'Confirmar vuelta</button>';
+        if (contando()) texto = 'Se está contando con QR';
+        boton = !salidaConfirmada() ? '' : contando() ? qr('btn-primario') : j.salidaQR ? aMano('btn-sec') + qr('btn-primario') : qr('btn-sec') + aMano('btn-primario');
       } else if (editando.vuelta) {
         texto = 'Corrigiendo la vuelta · volvieron <b>' + fmt(t.vuelta) + '</b>';
         boton = '<button class="btn btn-primario" data-accion="listo-vuelta">' + ico('ok') + 'Listo</button>';
@@ -551,13 +611,15 @@ export async function render({ app, main, params, sigueVigente }) {
       }
     } else {
       const c = controlFacturacion(j);
-      const totAnotado = hayVentas() ? Object.values(rv.porProducto).reduce((a, n) => a + n, 0) : 0;
+      const totAnotado = conFact() ? t.sinFact : hayVentas() ? Object.values(rv.porProducto).reduce((a, n) => a + n, 0) : 0;
       const anotado = totAnotado
         ? ' <span class="rv" title="Anotado en Registro de Ventas">(' + fmt(totAnotado) + ')</span>' : '';
-      const vend = '<span class="pie-vendido">Vendió <b>' + fmt(t.vendido) + '</b>' + anotado + ' unidades</span>';
-      texto = vueltaConfirmada() ? (conFact ? pildoraControl(c) + ' ' : '') + vend : '';
-      if (cerrada()) boton = '<button class="btn btn-sec" data-accion="reabrir">Reabrir</button>';
-      else if (vueltaConfirmada()) boton = '<button class="btn btn-primario" data-accion="cerrar">' + ico('candado') + 'Cerrar jornada</button>';
+      const vend = '<span class="pie-vendido">Se fue <b>' + fmt(t.vendido) + '</b>' +
+        (!conFact() ? anotado + ' unidades' : t.conFact ? ' · vendido <b>' + fmt(t.fact + t.sinFact) + '</b>' + anotado : '') + '</span>';
+      texto = vueltaConfirmada() ? (conFact() ? pildoraControl(c) + ' ' : '') + vend : '';
+      const imprimir = conFact() ? '<button class="btn btn-sec" data-accion="imprimir">' + ico('imprimir') + 'Hoja de control</button>' : '';
+      if (cerrada()) boton = '<button class="btn btn-sec" data-accion="reabrir">Reabrir</button>' + imprimir;
+      else if (vueltaConfirmada()) boton = imprimir + '<button class="btn btn-primario" data-accion="cerrar">' + ico('candado') + 'Cerrar jornada</button>';
     }
     const dos = (boton.match(/class="btn /g) || []).length > 1; // en el celular van abajo del texto
     pie.innerHTML = '<div class="pie-in' + (dos ? ' pie-dos' : '') + '"><div class="pie-texto">' + texto + '</div><div class="pie-botones">' + boton + '</div></div>';
@@ -665,9 +727,9 @@ export async function render({ app, main, params, sigueVigente }) {
 
   async function cerrarJornada() {
     const c = controlFacturacion(j);
-    if (conFact && (c.tipo === 'dif' || c.tipo === 'sin-fact')) {
+    if (conFact() && (c.tipo === 'dif' || c.tipo === 'sin-fact')) {
       const ok = await confirmar('Cerrar jornada',
-        (c.tipo === 'dif' ? '<b>' + c.texto + '</b> con lo facturado.' : 'Todavía no se cargó lo facturado.') +
+        (c.tipo === 'dif' ? '<b>' + c.texto + '</b> con las ventas.' : 'Todavía falta lo facturado en Mobility.') +
         ' ¿Cerrar igual? Queda marcado en el panel para revisar.', 'Cerrar igual');
       if (!ok) return;
     }
@@ -681,11 +743,14 @@ export async function render({ app, main, params, sigueVigente }) {
     cambiarOtros({ pasos: { cierre: null } });
     await guardarAhora();
     pintarTodo();
+    cargarVentas();
   }
 
   // Corregir la salida o la vuelta ya confirmadas. Si la jornada está cerrada, primero se reabre.
   async function editar(campo) {
-    if (campo === 'salida' && j.salidaQR && !vueltaConfirmada()) { location.hash = enlaceQR; return; } // se corrige donde se leyó
+    // se corrige donde se leyó
+    if (campo === 'salida' && j.salidaQR && !vueltaConfirmada()) { location.hash = enlaceQR; return; }
+    if (campo === 'vuelta' && j.vueltaQR) { location.hash = enlaceVuelta; return; }
     if (cerrada()) {
       const ok = await confirmar('Editar ' + campo,
         'La jornada está cerrada. Para corregir la ' + campo + ' se reabre; cuando termines, cerrala de nuevo desde <b>Control</b>.',
@@ -722,7 +787,7 @@ export async function render({ app, main, params, sigueVigente }) {
     borrada = true;
     dejarDeEscuchar && dejarDeEscuchar();
     olvidarPlanilla();
-    app.store.stickers.getMovimientos(id).then((m) => app.store.stickers.sacar(m)).catch((e) => console.error(e));
+    app.store.stickers.soltarCarga(id).catch((e) => console.error(e));
     app.borrar(id); // sin esperar: sin señal se borra cuando vuelve internet
     toast('Planilla borrada', 'bien');
     location.hash = fecha === hoyISO() ? '#/' : '#/hoy/' + fecha;
@@ -730,10 +795,10 @@ export async function render({ app, main, params, sigueVigente }) {
 
   async function pegarFacturacion() {
     const r = await dialogo({
-      titulo: 'Pegar facturación',
+      titulo: 'Pegar de Mobility',
       ancho: 'ancho',
-      html: '<p>Copiá del programa de facturación (o de Excel) dos columnas: <b>producto</b> y <b>cantidad</b>, y pegalas acá.</p>' +
-        '<textarea id="txt-fact" rows="9" class="area" placeholder="Lavandina&#9;12&#10;Limpiador Multiuso 5L&#9;8"></textarea>',
+      html: '<p>Pegá dos columnas: el <b>código</b> del producto (o el nombre) y la <b>cantidad</b> facturada. Lo que no pegues queda en 0.</p>' +
+        '<textarea id="txt-fact" rows="9" class="area" placeholder="3&#9;12&#10;46&#9;8"></textarea>',
       botones: [{ texto: 'Cancelar', valor: false }, { texto: 'Cargar', valor: true, clase: 'btn-primario' }]
     });
     if (!r) return;
@@ -750,13 +815,31 @@ export async function render({ app, main, params, sigueVigente }) {
     const n = Object.keys(encontrados).length;
     if (noReconocidos.length) {
       dialogo({
-        titulo: 'Facturación cargada a medias',
+        titulo: 'Se cargó una parte',
         html: '<p>Se cargaron <b>' + n + '</b> productos. Estas líneas no las reconocí; cargalas a mano:</p>' +
           '<ul class="lista-simple">' + noReconocidos.map((l) => '<li>' + esc(l) + '</li>').join('') + '</ul>'
       });
     } else {
-      toast('Facturación cargada: ' + n + ' productos', 'bien');
+      toast('Ventas cargadas: ' + n + ' productos', 'bien');
     }
+  }
+
+  async function sinMobility() {
+    const ok = await confirmar('No hubo nada facturado', 'El control se hace solo con las ventas sin factura.', 'No hubo');
+    if (!ok) return;
+    cambiarOtros({ sinMobility: true });
+    await guardarAhora();
+    pintarTodo();
+  }
+
+  // Solo en modo prueba: para ver cómo queda el control sin tener lo de Mobility.
+  async function llenarEjemplo() {
+    Object.entries(mobilityDeEjemplo(j)).forEach(([pid, v]) => {
+      j.items[pid] = { ...j.items[pid], fact: v };
+      pend[pid] = { ...(pend[pid] || {}), fact: v };
+    });
+    await guardarAhora();
+    pintarTodo();
   }
 
   function verPrediccion(pid) {
@@ -776,15 +859,13 @@ export async function render({ app, main, params, sigueVigente }) {
     });
   }
 
-  // Misma planilla que el panel (igual a la grilla de papel, sin la sugerencia):
-  // hoja de carga de hoy en adelante; completa solo con la jornada cerrada.
+  // Lo mismo que el panel: hoja de carga de hoy en adelante; hoja de control con la vuelta
+  // contada; y las planillas del programa actual, como la grilla de papel.
   async function imprimir() {
     await guardarAhora();
     const modo = planillaImprimible(j, fecha, hoyISO());
     if (!modo) {
-      toast(vueltaConfirmada()
-        ? 'Cerrá la jornada para imprimir la planilla completa'
-        : 'La hoja de carga es de hoy en adelante. La planilla completa se imprime con la jornada cerrada');
+      toast('La hoja de carga es de hoy en adelante. La hoja de control se imprime con la vuelta contada');
       return;
     }
     const h = await datosHoja(app, fecha, repartoId, modo);
@@ -812,12 +893,15 @@ export async function render({ app, main, params, sigueVigente }) {
     else if (a === 'confirmar-salida') confirmarSalida();
     else if (a === 'confirmar-vuelta') confirmarVuelta();
     else if (a === 'cerrar') cerrarJornada();
+    else if (a === 'imprimir') imprimir();
     else if (a === 'reabrir') reabrir();
     else if (a === 'editar-salida') editar('salida');
     else if (a === 'editar-vuelta') editar('vuelta');
     else if (a === 'listo-salida') listo('salida');
     else if (a === 'listo-vuelta') listo('vuelta');
     else if (t.id === 'btn-pegar') pegarFacturacion();
+    else if (t.id === 'btn-sin-mobility') sinMobility();
+    else if (t.id === 'btn-ejemplo') llenarEjemplo();
     else if (t.id === 'btn-imprimir') imprimir();
     else if (t.id === 'btn-borrar') borrarPlanilla();
   });

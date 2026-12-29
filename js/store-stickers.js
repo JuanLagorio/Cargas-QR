@@ -3,14 +3,18 @@
 //   getLotes · guardarLotes · crear · getImpresiones · getCodigos · anular · anotarReimpresion
 // Al cargar los camiones (todo esto anda sin señal: queda en el equipo y se envía después):
 //   abrirCodigos · escucharCarga · getMovimientos · cargar · sacar · resolverPorConfirmar
+// Cuando vuelven (también sin señal):
+//   devolver (leído al volver) · vender (lo que no volvió) · soltarCarga (se borra la planilla)
+//   emparejar (con internet: arregla lo que llegó tarde de otra tablet)
 import {
   COLECCION_CODIGOS, COLECCION_MOVIMIENTOS, COLECCION_IMPRESIONES, COLECCION_LOTES, COLECCION_CONTADORES, COLECCION_JORNADAS
 } from './firebase-config.js';
 import {
-  armarImpresion, movimiento, movimientoCarga, sePuedeAnular, formatoCodigo, ErrorSticker,
+  armarImpresion, movimiento, movimientoCarga, movimientoVuelta, movimientoVenta, comoEstaba, sePuedeAnular, formatoCodigo, ErrorSticker,
   LETRAS_PRUEBA, PRUEBA_YA_IMPRESOS
 } from './codigos.js';
 import { ocupa, enOtraCarga, cargaAbierta } from './carga.js';
+import { volvio, vendida, emparejar } from './vuelta.js';
 
 const porCodigo = (a, b) => (a.codigo.length - b.codigo.length) || (a.codigo < b.codigo ? -1 : 1);
 const ahoraISO = () => new Date().toISOString();
@@ -123,7 +127,7 @@ export class StickersLocal {
   }
 
   escucharCarga(cargaId, cb) {
-    const avisar = async () => cb({ movs: await this.getMovimientos(cargaId), pendientes: 0 });
+    const avisar = async () => cb({ movs: await this.getMovimientos(cargaId), pendientes: 0, completo: true });
     this.oyentes.add(avisar);
     avisar();
     return () => this.oyentes.delete(avisar);
@@ -147,15 +151,48 @@ export class StickersLocal {
 
   async sacar(movs) {
     const ahora = ahoraISO();
-    movs.filter(ocupa).forEach((m) => {
+    movs.filter((m) => ocupa(m) || volvio(m)).forEach((m) => {
       this.d.movimientos[m.id] = { ...this.d.movimientos[m.id], sacado: ahora };
       const s = movimiento(m, 'sacado', this.store.usuario, ahora);
       this.d.movimientos[s.id] = s;
       const c = this.d.codigos[m.codigo];
-      if (c && c.cargaId === m.cargaId) Object.assign(c, volverAtras(m, ahora));
+      if (c && sigueAca(c, m)) Object.assign(c, volverAtras(m, ahora));
     });
     this.guardado();
   }
+
+  async devolver({ codigo, c, cargaId, anomalia }) {
+    const ahora = ahoraISO();
+    const m = movimientoVuelta({ codigo, c, cargaId, anomalia, usuario: this.store.usuario, ahora });
+    this.d.movimientos[m.id] = m;
+    const venta = this.d.movimientos[codigo + '_venta_' + cargaId];
+    if (venta && vendida(venta)) venta.sacado = ahora;
+    if (c && this.d.codigos[codigo]) Object.assign(this.d.codigos[codigo], { estado: 'EN_PLANTA', cargaId, cuando: ahora });
+    this.guardado();
+    return m;
+  }
+
+  async vender(movs) {
+    const ahora = ahoraISO();
+    movs.forEach((m) => {
+      const c = this.d.codigos[m.codigo];
+      if (!c || c.cargaId !== m.cargaId) return;
+      const v = movimientoVenta(m, this.store.usuario, ahora);
+      this.d.movimientos[v.id] = v;
+      Object.assign(c, { estado: 'VENDIDO', cuando: ahora });
+    });
+    this.guardado();
+  }
+
+  async soltarCarga(cargaId) {
+    const ahora = ahoraISO();
+    const { movs, codigos } = soltar(await this.getMovimientos(cargaId), Object.values(this.d.codigos).filter((c) => c.cargaId === cargaId), this.store.usuario, ahora);
+    movs.forEach(({ id, ...m }) => { this.d.movimientos[id] = { ...(this.d.movimientos[id] || { id }), ...m }; });
+    codigos.forEach(({ codigo, ...x }) => Object.assign(this.d.codigos[codigo], x));
+    this.guardado();
+  }
+
+  async emparejar() { return 0; } // en un solo equipo nunca llega nada tarde
 
   async resolverPorConfirmar() {
     const hechos = Object.values(this.d.movimientos).filter((m) => m.porConfirmar);
@@ -165,11 +202,29 @@ export class StickersLocal {
   }
 }
 
-// Cómo queda un código al sacarlo de un camión: como estaba antes. Si venía de otro
-// camión queda en planta, porque de aquel ya se había sacado.
+// ¿El código sigue como lo dejó esta lectura? (después pudo salir en otro camión)
+function sigueAca(c, m) {
+  return c.cargaId === m.cargaId && c.estado === (m.tipo === 'vuelta' ? 'EN_PLANTA' : 'EN_CAMION');
+}
+
+// Cómo queda un código al deshacer una lectura: como estaba antes. Al sacarlo de una
+// carga, si venía de otro camión queda en planta, porque de aquel ya se había sacado.
 function volverAtras(m, ahora) {
+  if (m.tipo === 'vuelta') return { ...m.antes, cuando: ahora };
   const vendido = m.antes && m.antes.estado === 'VENDIDO';
   return { estado: vendido ? 'VENDIDO' : 'EN_PLANTA', cargaId: vendido ? m.antes.cargaId || null : null, cuando: ahora };
+}
+
+// Al borrar una planilla: se deshace todo lo leído y los bidones que figuran en esa carga
+// quedan como antes de subir. Los que ya salieron en otra no se tocan.
+function soltar(movs, codigos, usuario, ahora) {
+  const activos = movs.filter((m) => ocupa(m) || volvio(m) || vendida(m));
+  const subidas = new Map(movs.filter((m) => m.tipo === 'carga').map((m) => [m.codigo, m]));
+  return {
+    movs: activos.flatMap((m) => [{ id: m.id, sacado: ahora }, ...(ocupa(m) ? [movimiento(m, 'sacado', usuario, ahora)] : [])]),
+    codigos: codigos.filter((c) => c.estado !== 'EN_PLANTA' && c.estado !== 'ANULADO')
+      .map((c) => ({ codigo: c.codigo, ...volverAtras(subidas.get(c.codigo) || { tipo: 'carga' }, ahora) }))
+  };
 }
 
 // ── Firebase ───────────────────────────────────────────────────────────────
@@ -314,16 +369,19 @@ export class StickersFirebase {
 
   deCarga(cargaId) { return this.db.collection(COLECCION_MOVIMIENTOS).where('cargaId', '==', cargaId); }
 
-  async getMovimientos(cargaId) {
-    return (await this.deCarga(cargaId).get()).docs.map((d) => ({ ...d.data(), id: d.id }));
+  // delServidor: falla si no hay señal, en vez de devolver lo que tenga el equipo (que
+  // puede estar incompleto)
+  async getMovimientos(cargaId, { delServidor = false } = {}) {
+    return (await this.deCarga(cargaId).get(delServidor ? { source: 'server' } : undefined)).docs.map((d) => ({ ...d.data(), id: d.id }));
   }
 
-  // cb({ movs, pendientes }): pendientes = guardados en el equipo que todavía no llegaron a
+  // cb({ movs, pendientes, completo }): completo = es lo mismo que tiene Firebase; pendientes = guardados en el equipo que todavía no llegaron a
   // Firebase. Sale de la base del equipo, así que sigue bien aunque se cierre el programa.
   escucharCarga(cargaId, cb) {
     return this.deCarga(cargaId).onSnapshot({ includeMetadataChanges: true }, (snap) => cb({
       movs: snap.docs.map((d) => ({ ...d.data(), id: d.id })),
-      pendientes: snap.docs.filter((d) => d.metadata.hasPendingWrites).length
+      pendientes: snap.docs.filter((d) => d.metadata.hasPendingWrites).length,
+      completo: !snap.metadata.fromCache
     }), (e) => console.error(e));
   }
 
@@ -350,7 +408,7 @@ export class StickersFirebase {
 
   async sacar(movs, alFallar) {
     const ahora = ahoraISO();
-    const lista = movs.filter(ocupa);
+    const lista = movs.filter((m) => ocupa(m) || volvio(m));
     for (let i = 0; i < lista.length; i += 150) {
       const lote = this.db.batch();
       const guardado = this.marca();
@@ -358,9 +416,86 @@ export class StickersFirebase {
         lote.update(this.db.collection(COLECCION_MOVIMIENTOS).doc(m.id), { sacado: ahora, guardado });
         const s = movimiento(m, 'sacado', this.usuario, ahora);
         lote.set(this.db.collection(COLECCION_MOVIMIENTOS).doc(s.id), { ...s, guardado });
-        const yaEnOtro = this.vivos && enOtraCarga(this.vivos.get(m.codigo), m.cargaId);
-        if (!m.porConfirmar && !m.rechazado && !yaEnOtro) lote.update(this.db.collection(COLECCION_CODIGOS).doc(m.codigo), { ...volverAtras(m, ahora), guardado });
+        const c = this.vivos && this.vivos.get(m.codigo);
+        if (!m.porConfirmar && !m.rechazado && c && sigueAca(c, m)) lote.update(this.db.collection(COLECCION_CODIGOS).doc(m.codigo), { ...volverAtras(m, ahora), guardado });
       });
+      this.enviar(lote, alFallar);
+    }
+  }
+
+  // c: el código, o el movimiento con el que salió · conVenta: ya figuraba vendido en esta
+  // carga (se está corrigiendo la vuelta)
+  async devolver({ codigo, c, cargaId, anomalia, conVenta }, alFallar) {
+    const ahora = ahoraISO();
+    const guardado = this.marca();
+    const m = movimientoVuelta({ codigo, c, cargaId, anomalia, usuario: this.usuario, ahora });
+    const movs = this.db.collection(COLECCION_MOVIMIENTOS);
+    const lote = this.db.batch();
+    lote.set(movs.doc(m.id), { ...m, guardado });
+    if (conVenta) lote.update(movs.doc(codigo + '_venta_' + cargaId), { sacado: ahora, guardado });
+    if (c) lote.update(this.db.collection(COLECCION_CODIGOS).doc(codigo), { estado: 'EN_PLANTA', cargaId, cuando: ahora, guardado });
+    this.enviar(lote, alFallar);
+    return m;
+  }
+
+  // Lo que salió y no volvió. Si este equipo no sabe que un bidón sigue en ese camión, no lo
+  // toca: lo arregla después emparejar(), que pregunta en el servidor.
+  async vender(movs, alFallar) {
+    const ahora = ahoraISO();
+    const lista = movs.filter((m) => { const c = this.vivos && this.vivos.get(m.codigo); return c && c.estado === 'EN_CAMION' && c.cargaId === m.cargaId; });
+    for (let i = 0; i < lista.length; i += 200) {
+      const lote = this.db.batch();
+      const guardado = this.marca();
+      lista.slice(i, i + 200).forEach((m) => {
+        const v = movimientoVenta(m, this.usuario, ahora);
+        lote.set(this.db.collection(COLECCION_MOVIMIENTOS).doc(v.id), { ...v, guardado });
+        lote.update(this.db.collection(COLECCION_CODIGOS).doc(m.codigo), { estado: 'VENDIDO', cuando: ahora, guardado });
+      });
+      this.enviar(lote, alFallar);
+    }
+  }
+
+  // Deja cada bidón como dicen los movimientos de una vuelta ya cerrada: lo leído en otra
+  // tablet que estaba sin señal, o un código que recién se confirmó. Mira cada uno en el
+  // servidor y no toca los que después salieron en otro camión.
+  async emparejar(movs) {
+    const { porVender, porDevolver } = emparejar(movs);
+    const lista = [...porVender.map((m) => ({ m, vender: true })), ...porDevolver.map((m) => ({ m }))];
+    const colMovs = this.db.collection(COLECCION_MOVIMIENTOS);
+    for (let i = 0; i < lista.length; i += 100) {
+      const tanda = lista.slice(i, i + 100);
+      await this.db.runTransaction(async (tx) => {
+        const docs = await Promise.all(tanda.map(({ m }) => tx.get(this.db.collection(COLECCION_CODIGOS).doc(m.codigo))));
+        const ahora = ahoraISO();
+        const guardado = this.marca();
+        tanda.forEach(({ m, vender }, k) => {
+          const c = docs[k].exists ? docs[k].data() : null;
+          const aca = !!c && c.cargaId === m.cargaId;
+          if (!vender) {
+            tx.update(colMovs.doc(m.id), { sacado: ahora, guardado });
+            if (aca && c.estado === 'VENDIDO') tx.update(docs[k].ref, { estado: 'EN_PLANTA', cuando: ahora, guardado });
+          } else if (aca && ['EN_CAMION', 'VENDIDO'].includes(c.estado)) {
+            const v = movimientoVenta(m, this.usuario, ahora);
+            tx.set(colMovs.doc(v.id), { ...v, guardado });
+            tx.update(docs[k].ref, { estado: 'VENDIDO', cuando: ahora, guardado });
+          }
+        });
+      });
+    }
+    return lista.length;
+  }
+
+  async soltarCarga(cargaId, alFallar) {
+    const cods = await this.db.collection(COLECCION_CODIGOS).where('cargaId', '==', cargaId).get();
+    const { movs, codigos } = soltar(await this.getMovimientos(cargaId), cods.docs.map((d) => d.data()), this.usuario, ahoraISO());
+    const guardado = this.marca();
+    const cambios = [
+      ...movs.map(({ id, ...m }) => [this.db.collection(COLECCION_MOVIMIENTOS).doc(id), m.codigo ? { id, ...m } : m]),
+      ...codigos.map(({ codigo, ...x }) => [this.db.collection(COLECCION_CODIGOS).doc(codigo), x])
+    ];
+    for (let i = 0; i < cambios.length; i += 400) {
+      const lote = this.db.batch();
+      cambios.slice(i, i + 400).forEach(([ref, x]) => lote.set(ref, { ...x, guardado }, { merge: true }));
       this.enviar(lote, alFallar);
     }
   }
@@ -382,6 +517,7 @@ export class StickersFirebase {
         if (m.sacado) { tx.update(d.ref, { porConfirmar: false, guardado: this.marca() }); return { ...m, id: d.id }; }
         const cod = await tx.get(this.db.collection(COLECCION_CODIGOS).doc(m.codigo));
         const c = cod.exists ? cod.data() : null;
+        if (m.tipo === 'vuelta') return this.confirmarVuelta(tx, d.ref, m, cod);
         const otra = enOtraCarga(c, m.cargaId) ? await tx.get(this.db.collection(COLECCION_JORNADAS).doc(c.cargaId)) : null;
         const guardado = this.marca();
         const cambio = { porConfirmar: false, guardado };
@@ -408,5 +544,24 @@ export class StickersFirebase {
       if (r) hechos.push(r);
     }
     return hechos;
+  }
+
+  // Leído al volver, sin señal y desconocido.
+  async confirmarVuelta(tx, ref, m, cod) {
+    const c = cod.exists ? cod.data() : null;
+    const subio = await tx.get(this.db.collection(COLECCION_MOVIMIENTOS).doc(m.codigo + '_carga_' + m.cargaId));
+    const guardado = this.marca();
+    const cambio = { porConfirmar: false, guardado };
+    if (!c || c.estado === 'ANULADO') {
+      cambio.rechazado = c ? 'anulado' : 'no-existe';
+    } else {
+      Object.assign(cambio, { productoId: c.productoId, nombre: c.nombre, lote: c.lote, antes: comoEstaba(c) });
+      if (!subio.exists || !ocupa(subio.data())) cambio.anomalia = 'no-salio';
+      // Si mientras tanto salió en otro camión, no se toca.
+      const despues = enOtraCarga(c, m.cargaId) && c.cuando > m.cuando;
+      if (!despues) tx.update(cod.ref, { estado: 'EN_PLANTA', cargaId: m.cargaId, cuando: m.cuando, guardado });
+    }
+    tx.update(ref, cambio);
+    return { ...m, ...cambio, id: ref.id };
   }
 }

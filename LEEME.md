@@ -1,6 +1,6 @@
 # Doña Sol · Cargas QR (a prueba)
 
-Programa nuevo de cargas de reparto: arma la carga del día siguiente con la predicción de siempre y va a controlar la **salida** y la **llegada** de cada bidón con su **QR**.
+Programa nuevo de cargas de reparto: arma la carga del día siguiente con la predicción de siempre y controla la **salida** y la **llegada** de cada bidón con su **QR**.
 
 Link: https://juanlagorio.github.io/Cargas-QR/
 
@@ -21,12 +21,12 @@ Las pruebas de `tests/aislamiento.test.js` controlan esas reglas.
 | 1 | Programar la carga con la predicción, hoja de carga con QR y traer los datos del programa actual | **Lista** |
 | 2 | Productos y lotes, impresión de stickers | **Lista** |
 | 3 | Salida con lector, también sin señal | **Lista** (falta probarla con el lector y la tablet de verdad) |
-| 4 | Llegada con lector y hoja de control (Mobility a mano) | Falta |
+| 4 | Llegada con lector y hoja de control (Mobility a mano) | **Lista** (falta probarla con el lector y la tablet de verdad) |
 | 5 | Robot de Mobility | Falta |
 | 6 | Panel y búsqueda por código y por lote | Falta |
 | 7 | Ver lo que volvió y lo que hay en planta al programar | Falta |
 
-Hasta que esté la etapa 4, la vuelta y el control se anotan a mano, igual que en el programa actual.
+Hasta que esté la etapa 5, lo facturado en Mobility se pega desde Excel o se anota a mano. Lo vendido sin factura se trae solo de Registro de Ventas.
 
 ## Puesta en marcha
 
@@ -54,7 +54,31 @@ En Hoy, **Cargar con QR** en el reparto (o leer el QR de la hoja). Se leen **tod
 
 **Sin señal** funciona igual: cada lectura queda en el equipo y abajo dice cuántas faltan enviar. Un código que el equipo no conoce queda *a confirmar* y se revisa solo cuando vuelve internet; si la carga ya se había cerrado, se corrige el número. La tablet tiene que haber abierto esta pantalla una vez con internet.
 
-**Para probar sin impresora de stickers ni lector:** Stickers → *En hoja común (A4)*, imprimir, y leer con la cámara. En modo prueba, PR000001 a PR000035 tienen productos de ejemplo.
+## Cuando vuelve el camión
+
+En Hoy, **Vuelta**, y se elige el camión en la lista de los que están en la calle (o se lee el QR de la hoja). Se lee igual que en la carga: lector, cámara o escribiendo el código, también sin señal.
+
+- **Se leen todos los bidones que volvieron.** Papel, paños y bolsas se cuentan a mano ahí mismo.
+- **Lo que salió y no se leyó queda como vendido** al tocar **Cerrar vuelta**. Lo que se leyó queda en planta.
+- **Rojo, "No salió en este camión":** no se cuenta, salvo que se toque **Agregar igual**. Queda anotado y sale en la hoja de control.
+- **Al cerrar** se anota quién controló y una nota (regalos, bidones rotos…).
+- **Corregir la vuelta** la vuelve a abrir para leer o sacar bidones. Al cerrarla de nuevo se corrige todo.
+- **Dos tablets a la vez:** si una estaba sin señal cuando la otra cerró la vuelta, la planilla y los bidones se corrigen solos cuando vuelve internet.
+
+Si la vuelta se anota a mano en la planilla en vez de leer, los números quedan bien, pero no se sabe **qué** bidón volvió: esos códigos siguen figurando en el camión hasta que se vuelvan a leer.
+
+## El control
+
+Después de la vuelta se abre el paso **Control**. Compara lo que **se fue** (salió menos volvió) con lo **vendido** (facturado en Mobility más sin factura):
+
+- **Pegar de Mobility:** se copian en Excel el código y la cantidad y se pegan. También se puede escribir producto por producto. Hasta entonces dice *Ventas pendientes*.
+- **Diferencia:** 0, *Falta N* (se fueron más de los que se vendieron) o *Sobra N* (se vendieron más de los que se fueron).
+- Los regalos no se calculan: los explica en la nota quien controla.
+- **Hoja de control:** una A4 con todo eso, la nota y las dos firmas. Entre paréntesis va lo vendido sin factura. Si faltan las ventas, sale con esas columnas en blanco.
+
+## Probar sin impresora de stickers ni lector
+
+Stickers → *En hoja común (A4)*, imprimir, y leer con la cámara, o escribir los códigos. En modo prueba, PR000001 a PR000035 tienen productos de ejemplo, y en el control hay un botón que llena lo de Mobility con un ejemplo.
 
 ## Stickers
 
@@ -77,7 +101,9 @@ En modo prueba los números de los códigos arrancan en 900001, para que nunca s
 | Colección | Qué guarda |
 |---|---|
 | `qr_codigos` | un documento por sticker: producto, lote, elaboración y estado |
-| `qr_movimientos` | el historial: impresión, reimpresión, anulación, carga y sacado (después, vuelta y venta). La carga tiene id fijo, código + carga, para no contar dos veces |
+| `qr_movimientos` | el historial: impresión, reimpresión, anulación, carga, vuelta, venta y sacado. Carga, vuelta y venta tienen id fijo, código + carga, para no contar dos veces |
+| `qr_cargas` | la planilla de cada día y reparto |
+| `qr_config` | productos, repartos y ajustes |
 | `qr_impresiones` | cada tanda impresa |
 | `qr_lotes` | letras y último número de cada producto |
 | `qr_contadores` | el último número usado con cada par de letras. **No tocar a mano** |
@@ -100,7 +126,9 @@ npm start       # servidor local en http://127.0.0.1:8766
 | `js/store-stickers.js` | guardado de los stickers (reserva de números con transacción) |
 | `js/sticker.js` y `js/pdf.js` | dibujo del sticker y PDF |
 | `js/carga.js` | qué pasa con cada lectura y cómo se cuenta (sin guardar nada) |
-| `js/views/salida.js` | pantalla de carga con QR |
+| `js/vuelta.js` | lo mismo para la vuelta: qué volvió, qué quedó vendido y cómo se corrige lo que llega tarde |
+| `js/views/salida.js` y `js/views/vuelta.js` | pantallas de carga y de vuelta con QR |
+| `js/views/lectura.js` | lo que comparten esas dos pantallas |
 | `js/lector.js` y `js/camara.js` | lector, sonidos y cámara |
 | `js/jsqr.mjs` | lector de QR por cámara, [jsQR](https://github.com/cozmo/jsQR) 1.4.0, licencia Apache-2.0. Solo se usa si el navegador no trae uno |
 | `js/predict.js` | la predicción |

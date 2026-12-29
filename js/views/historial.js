@@ -1,6 +1,6 @@
 // ── Historial: planillas anteriores y movimiento por producto ──────────────
 import { hoyISO, sumarDias, fechaCorta, capitalizar, esc, fmt, deISO, aISO } from '../util.js';
-import { estado, totales, controlFacturacion, vueltaContada, filaProducto } from '../calc.js';
+import { estado, totales, controlFacturacion, vueltaContada, filaProducto, seControla } from '../calc.js';
 import { ordenarProductos } from '../catalogo.js';
 import { ico, pildoraEstado, pildoraControl } from '../ui.js';
 
@@ -40,12 +40,11 @@ export async function render({ app, main, sigueVigente }) {
       app.config.repartos.map((r) => '<option value="' + esc(r.id) + '"' + (sel === r.id ? ' selected' : '') + '>' + esc(r.nombre) + '</option>').join('');
 
     let cuerpo = '';
-    const conFact = app.conFacturacion();
     if (filtro.vista === 'planillas') {
       cuerpo = js.length
         ? '<div class="tabla-scroll"><table class="tabla tabla-click"><thead><tr><th scope="col">Día</th><th scope="col">Reparto</th><th scope="col">Estado</th>' +
-          '<th scope="col" class="num">Salió</th><th scope="col" class="num">Recarga</th><th scope="col" class="num">Volvió</th><th scope="col" class="num">Vendió</th>' +
-          (conFact ? '<th scope="col">Facturación</th>' : '') + '</tr></thead><tbody>' +
+          '<th scope="col" class="num">Salió</th><th scope="col" class="num">Recarga</th><th scope="col" class="num">Volvió</th><th scope="col" class="num">Se fue</th>' +
+          '<th scope="col">Ventas</th></tr></thead><tbody>' +
           js.map((j) => {
             const t = totales(j);
             const href = '#/j/' + j.fecha + '/' + encodeURIComponent(j.repartoId);
@@ -54,7 +53,7 @@ export async function render({ app, main, sigueVigente }) {
               '<td>' + pildoraEstado(estado(j)) + '</td>' +
               '<td class="num">' + fmt(t.salida) + '</td><td class="num">' + fmt(t.recarga) + '</td>' +
               '<td class="num">' + (t.contada ? fmt(t.vuelta) : '—') + '</td><td class="num">' + (t.contada ? fmt(t.vendido) : '—') + '</td>' +
-              (conFact ? '<td>' + pildoraControl(controlFacturacion(j)) + '</td>' : '') + '</tr>';
+              '<td>' + (t.contada && seControla(j) ? pildoraControl(controlFacturacion(j)) : '—') + '</td></tr>';
           }).join('') + '</tbody></table></div>'
         : '<div class="vacio"><p>No hay planillas en este mes.</p></div>';
     } else {
@@ -68,12 +67,12 @@ export async function render({ app, main, sigueVigente }) {
         return '<tr><th scope="row"><a href="#/j/' + j.fecha + '/' + encodeURIComponent(j.repartoId) + '">' + capitalizar(fechaCorta(j.fecha)) + '</a></th>' +
           '<td>' + esc(app.reparto(j.repartoId).nombre) + '</td>' +
           '<td class="num">' + c(f.pred) + '</td><td class="num">' + c(f.salida) + '</td><td class="num">' + c(f.recarga) + '</td>' +
-          '<td class="num">' + c(f.vuelta) + '</td><td class="num"><b>' + c(f.vendido) + '</b></td>' + (conFact ? '<td class="num">' + c(f.fact) + '</td>' : '') + '</tr>';
+          '<td class="num">' + c(f.vuelta) + '</td><td class="num"><b>' + c(f.vendido) + '</b></td>' + '<td class="num">' + (f.fact == null && f.sinFact == null ? '—' : fmt(f.ventas)) + '</td></tr>';
       }).join('');
       cuerpo = '<div class="filtros">' + sel + '</div>' + (filas
         ? '<div class="tabla-scroll"><table class="tabla"><thead><tr><th scope="col">Día</th><th scope="col">Reparto</th><th scope="col" class="num">Sugerido</th>' +
-          '<th scope="col" class="num">Salida</th><th scope="col" class="num">Recarga</th><th scope="col" class="num">Vuelta</th><th scope="col" class="num">Vendió</th>' +
-          (conFact ? '<th scope="col" class="num">Facturado</th>' : '') + '</tr></thead><tbody>' + filas + '</tbody></table></div>'
+          '<th scope="col" class="num">Salida</th><th scope="col" class="num">Recarga</th><th scope="col" class="num">Vuelta</th><th scope="col" class="num">Se fue</th>' +
+          '<th scope="col" class="num">Vendido</th></tr></thead><tbody>' + filas + '</tbody></table></div>'
         : '<div class="vacio"><p>Este producto no tuvo movimiento en el mes.</p></div>');
     }
 

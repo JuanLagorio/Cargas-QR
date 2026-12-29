@@ -1,9 +1,9 @@
 // ── Panel de control (pensado para la PC, también anda en tablet) ──────────
-import { hoyISO, sumarDias, fechaCorta, capitalizar, esc, fmt, fmtSigno, pct, lunesDe, deISO } from '../util.js';
-import { estado, totales, vueltaContada, ESTADOS } from '../calc.js';
+import { hoyISO, sumarDias, fechaCorta, capitalizar, esc, fmt, pct, lunesDe, deISO } from '../util.js';
+import { estado, totales, vueltaContada, seControla, textoDiferencia, ESTADOS } from '../calc.js';
 import { evaluar } from '../predict.js';
 import { ico, pildoraEstado, toast } from '../ui.js';
-import { datosHoja, imprimirHojas, resumenHoja } from '../hojas.js';
+import { datosHoja, imprimirHojas, resumenHoja, planillaImprimible } from '../hojas.js';
 import { diaSemana, jornadaId, proximoDia } from '../util.js';
 
 const RANGOS = [
@@ -126,11 +126,11 @@ export async function render({ app, main, sigueVigente }) {
     const lista = repartosDelDia(fecha);
     const cerradas = lista.filter((x) => estado(x.j) === 'cerrada');
     if (!finalSel.repartos) finalSel.repartos = cerradas.map((x) => x.id);
-    const datos = await Promise.all(cerradas.map((x) => datosHoja(app, fecha, x.id, 'completa')));
+    const datos = await Promise.all(cerradas.map((x) => datosHoja(app, fecha, x.id, planillaImprimible(x.j, fecha, hoy))));
     if (!sigueVigente() || !cont.isConnected || fecha !== finalSel.fecha) return;
     const porId = new Map(datos.map((h) => [h.reparto.id, h]));
     cont.innerHTML = '<h2>' + ico('imprimir') + 'Planillas terminadas</h2>' +
-      '<p class="sutil">Cuando la jornada está <b>cerrada</b> sale completa: lo que salió, la recarga, lo que volvió y la diferencia. ' +
+      '<p class="sutil">Cuando la jornada está <b>cerrada</b> sale la hoja de control: lo que salió, lo que volvió, lo vendido y la diferencia. ' +
         'En la ventana de impresión se puede elegir <b>Guardar como PDF</b> para mandarla por WhatsApp.</p>' +
       '<div class="filtros">' +
         '<div class="segmentado" role="group" aria-label="Día de la planilla terminada">' +
@@ -164,7 +164,7 @@ export async function render({ app, main, sigueVigente }) {
       : app.repartosActivos().map((r) => r.id);
     const ids = posibles.filter((id) => sel.repartos.includes(id));
     if (!ids.length) { toast('Elegí al menos un reparto'); return; }
-    const datos = await Promise.all(ids.map((id) => datosHoja(app, sel.fecha, id, tipo === 'final' ? 'completa' : 'carga')));
+    const datos = await Promise.all(ids.map((id) => datosHoja(app, sel.fecha, id, tipo === 'final' ? planillaImprimible(app.cache.get(jornadaId(sel.fecha, id)), sel.fecha, hoy) : 'carga')));
     imprimirHojas(raiz.querySelector('#impresion-hojas'), datos);
   }
 
@@ -178,7 +178,6 @@ export async function render({ app, main, sigueVigente }) {
     if (!sigueVigente()) return;
     const todas = app.jornadas(desde, hoy).filter((j) => !filtro.reparto || j.repartoId === filtro.reparto);
     const contadas = todas.filter(vueltaContada);
-    const conFact = app.conFacturacion();
 
     // Totales
     let vendido = 0, recarga = 0, vuelta = 0, salida = 0;
@@ -187,7 +186,7 @@ export async function render({ app, main, sigueVigente }) {
     contadas.forEach((j) => {
       const t = totales(j);
       vendido += t.vendido; recarga += t.recarga; vuelta += t.vuelta; salida += t.salida;
-      t.diferencias.forEach((d) => difs.push({ j, ...d }));
+      if (seControla(j)) t.diferencias.forEach((d) => difs.push({ j, ...d }));
       Object.entries(j.items || {}).forEach(([pid, it]) => {
         const v = (Number(it.salida) || 0) + (Number(it.recarga) || 0) - (Number(it.vuelta) || 0);
         if (v > 0) porProducto[pid] = (porProducto[pid] || 0) + v;
@@ -259,29 +258,30 @@ export async function render({ app, main, sigueVigente }) {
         tile('Volvió', fmt(vuelta), 'lo que sobró') +
         tile('Acierto de la predicción', ev.acierto == null ? '—' : pct(ev.acierto),
           ev.acierto == null ? 'todavía sin jornadas con predicción' : 'productos donde la sugerencia quedó cerca de lo vendido', medidor(ev.acierto)) +
-        (!conFact ? '' : tile('Diferencias con facturación', fmt(difs.length),
-          difs.length ? 'productos en ' + jornadasConDif + (jornadasConDif === 1 ? ' jornada' : ' jornadas') : 'todo coincide')) +
+        tile('Diferencias con las ventas', fmt(difs.length),
+          difs.length ? 'productos en ' + jornadasConDif + (jornadasConDif === 1 ? ' jornada' : ' jornadas') : 'todo coincide') +
       '</div>' +
 
-      (!conFact ? '' : '<section class="bloque"><h2>' + (difs.length ? ico('alerta') : ico('ok')) + 'Diferencias con facturación</h2>' +
+      '<section class="bloque"><h2>' + (difs.length ? ico('alerta') : ico('ok')) + 'Diferencias con las ventas</h2>' +
         (difs.length
-          ? '<p class="sutil">Una fila por jornada. Diferencia positiva: se vendió más de lo que se facturó.</p>' +
+          ? '<p class="sutil">Una fila por jornada. <b>Falta</b>: se fue del camión y no figura vendido. <b>Sobra</b>: figura vendido y no salió.</p>' +
             '<div class="tabla-scroll"><table class="tabla tabla-click"><thead><tr><th scope="col">Día</th><th scope="col">Reparto</th>' +
             '<th scope="col">Productos que no coinciden</th><th scope="col" class="num">Unidades</th><th scope="col"></th></tr></thead><tbody>' +
             porJornada(difs).map(({ j, lista }) => {
               const nombres = lista.slice(0, 3).map((d) => {
                 const p = app.producto(d.id) || { nombre: d.id, medida: '' };
-                return esc(p.nombre + (p.medida ? ' ' + p.medida : '')) + ' (' + fmtSigno(d.diferencia) + ')';
+                return esc(p.nombre + (p.medida ? ' ' + p.medida : '')) + ' (' + textoDiferencia(d.diferencia).toLowerCase() + ')';
               }).join(', ') + (lista.length > 3 ? ' y ' + (lista.length - 3) + ' más' : '');
-              const neto = lista.reduce((a, d) => a + d.diferencia, 0);
+              const suma = (signo) => lista.reduce((a, d) => a + Math.max(0, signo * d.diferencia), 0);
+              const total = [suma(1) && 'Falta ' + suma(1), suma(-1) && 'Sobra ' + suma(-1)].filter(Boolean).join(' · ');
               const href = '#/j/' + j.fecha + '/' + encodeURIComponent(j.repartoId) + '?paso=control';
               return '<tr data-href="' + href + '"><td>' + capitalizar(fechaCorta(j.fecha)) + '</td><td>' + esc(app.reparto(j.repartoId).nombre) + '</td>' +
                 '<td><b>' + lista.length + '</b> · <span class="sutil">' + nombres + '</span></td>' +
-                '<td class="num"><span class="dif dif-mal">' + ico('alerta') + fmtSigno(neto) + '</span></td>' +
+                '<td class="num"><span class="dif dif-mal">' + ico('alerta') + total + '</span></td>' +
                 '<td><a class="enlace" href="' + href + '">Revisar</a></td></tr>';
             }).join('') + '</tbody></table></div>'
-          : '<p class="sutil">En este período lo vendido coincide con lo facturado en todas las jornadas con facturación cargada.</p>') +
-      '</section>') +
+          : '<p class="sutil">En este período todo coincide en las jornadas que ya tienen cargadas las ventas.</p>') +
+      '</section>' +
 
       (sinCerrar.length
         ? '<section class="bloque"><h2>' + ico('info') + 'Quedaron sin cerrar</h2><ul class="lista-simple">' +

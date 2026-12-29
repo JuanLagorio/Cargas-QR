@@ -41,8 +41,7 @@ export function juntarConfig(propia, vieja) {
     productos: juntar(propia.productos, v.productos),
     repartos: juntar(propia.repartos, v.repartos),
     // La primera vez se copian los ajustes de allá; después se respetan los de acá.
-    prediccion: primeraVez ? v.prediccion : propia.prediccion,
-    facturacion: primeraVez ? v.facturacion : propia.facturacion
+    prediccion: primeraVez ? v.prediccion : propia.prediccion
   };
 }
 

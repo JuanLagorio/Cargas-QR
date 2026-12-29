@@ -54,7 +54,6 @@ export function completarConfig(cfg) {
     productos,
     repartos: Array.isArray(cfg.repartos) && cfg.repartos.length ? cfg.repartos : base.repartos,
     prediccion: { ...base.prediccion, ...(cfg.prediccion || {}) },
-    facturacion: cfg.facturacion === true,
     etiqueta: { ...base.etiqueta, ...(cfg.etiqueta || {}) },
     // cuándo se trajeron los datos del programa actual (ver js/viejo.js)
     ...(cfg.traido ? { traido: cfg.traido } : {})

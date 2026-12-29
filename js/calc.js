@@ -1,16 +1,17 @@
 // ── Cuentas de la planilla ─────────────────────────────────────────────────
 // Para cada producto de una jornada:
 //   cargado    = salida + recarga
-//   vendido    = cargado − vuelta
-//   diferencia = vendido − facturado   (si da 0, coincide con facturación)
+//   vendido    = cargado − vuelta   (lo que "se fue": es lo que usa la predicción)
+//   diferencia = lo que se fue − las ventas   (si da 0, coincide)
+//   ventas     = lo facturado en Mobility (fact) + lo vendido sin factura (sinFact)
 //
 // Una jornada guarda en `items` un objeto por producto:
-//   { pred, salida, recarga, vuelta, fact }   (cualquiera puede faltar = null)
-// y en `pasos` cuándo pasó cada cosa: { lista, carga, salida, vuelta, cierre }.
+//   { pred, salida, recarga, vuelta, fact, sinFact }   (cualquiera puede faltar = null)
+// y en `pasos` cuándo pasó cada cosa: { lista, carga, salida, conteo, vuelta, cierre }.
 //   lista = se confirmó la carga programada · carga = se leyó el primer bidón
-//   salida = el camión salió (cargado con QR o a mano)
-// Cargando con QR, además: plan (lo que decía la lista), aMano (contado sin leer),
-// recQR y aManoRec (partes de la recarga). Ver js/carga.js.
+//   salida = el camión salió (cargado con QR o a mano) · conteo = se leyó el primero al volver
+// Con QR, además: plan (lo que decía la lista), aMano (contado sin leer), recQR y aManoRec
+// (partes de la recarga; ver js/carga.js), volQR y aManoV (partes de la vuelta; js/vuelta.js).
 
 const n0 = (v) => (v == null ? 0 : Number(v) || 0);
 
@@ -18,9 +19,27 @@ export function vueltaContada(j) {
   return !!(j && j.pasos && (j.pasos.vuelta || j.pasos.cierre));
 }
 
+// ¿Ya se cargó lo de Mobility? sinMobility: ese día no hubo nada facturado.
 export function hayFacturacion(j) {
-  if (!j || !j.items) return false;
-  return Object.values(j.items).some((it) => it && it.fact != null);
+  if (!j) return false;
+  if (j.sinMobility === true) return true;
+  return Object.values(j.items || {}).some((it) => it && it.fact != null);
+}
+
+// Las planillas que vienen del programa actual, o importadas, no se comparan con las
+// ventas si no traen lo facturado.
+export function seControla(j) {
+  return !(j && (j.traida || j.origen === 'importado')) || hayFacturacion(j);
+}
+
+// Lo vendido según las ventas: con factura (Mobility) y sin factura (Registro de Ventas)
+export function ventas(it) {
+  return it ? n0(it.fact) + n0(it.sinFact) : 0;
+}
+
+// Siempre con palabras, nunca con signo.
+export function textoDiferencia(d) {
+  return d > 0 ? 'Falta ' + d : d < 0 ? 'Sobra ' + -d : '0';
 }
 
 export function cargado(it) {
@@ -35,13 +54,12 @@ export function vendido(it, contada) {
   return cargado(it) - n0(it.vuelta);
 }
 
-// null = no hay facturación para comparar
+// null = todavía no están las ventas para comparar
 export function diferencia(it, contada, conFact) {
   const v = vendido(it, contada);
   if (v == null) return null;
   if (!conFact) return null;
-  const f = it && it.fact != null ? Number(it.fact) : 0;
-  return v - f;
+  return v - ventas(it);
 }
 
 export function filaProducto(j, productoId) {
@@ -54,21 +72,23 @@ export function filaProducto(j, productoId) {
     recarga: it.recarga ?? null,
     vuelta: it.vuelta ?? null,
     fact: it.fact ?? null,
+    sinFact: it.sinFact ?? null,
+    ventas: ventas(it),
     cargado: cargado(it),
     vendido: vendido(it, contada),
     diferencia: diferencia(it, contada, conFact)
   };
 }
 
-// ¿El producto participa de la jornada? (se cargó, volvió o se facturó algo)
+// ¿El producto participa de la jornada? (se cargó, volvió o se vendió algo)
 export function tieneMovimiento(it) {
   if (!it) return false;
-  return n0(it.salida) > 0 || n0(it.recarga) > 0 || n0(it.vuelta) > 0 || n0(it.fact) > 0;
+  return n0(it.salida) > 0 || n0(it.recarga) > 0 || n0(it.vuelta) > 0 || ventas(it) > 0;
 }
 
 export function totales(j) {
   const t = {
-    salida: 0, recarga: 0, cargado: 0, vuelta: 0, vendido: 0, fact: 0,
+    salida: 0, recarga: 0, cargado: 0, vuelta: 0, vendido: 0, fact: 0, sinFact: 0,
     productos: 0, diferencias: [], errores: [], prediccion: 0
   };
   if (!j || !j.items) return t;
@@ -84,13 +104,14 @@ export function totales(j) {
     t.cargado += cargado(it);
     t.vuelta += n0(it.vuelta);
     t.fact += n0(it.fact);
+    t.sinFact += n0(it.sinFact);
     const v = vendido(it, contada);
     if (v != null) {
       t.vendido += v;
       if (v < 0) t.errores.push({ id, vendido: v });
     }
     const d = diferencia(it, contada, conFact);
-    if (d != null && d !== 0) t.diferencias.push({ id, diferencia: d, vendido: v, fact: n0(it.fact) });
+    if (d != null && d !== 0) t.diferencias.push({ id, diferencia: d, vendido: v, ventas: ventas(it) });
   });
   t.contada = contada;
   t.conFact = conFact;
@@ -103,6 +124,7 @@ export const ESTADOS = {
   lista:     { label: 'Lista para cargar',  tono: 'info',   paso: 0 },
   cargando:  { label: 'Cargando',           tono: 'aviso',  paso: 0 },
   ruta:      { label: 'En la calle',        tono: 'info',   paso: 1 },
+  contando:  { label: 'Contando la vuelta', tono: 'aviso',  paso: 2 },
   vuelta:    { label: 'Falta el control',   tono: 'aviso',  paso: 3 },
   cerrada:   { label: 'Cerrada',            tono: 'bien',   paso: 3 }
 };
@@ -112,18 +134,18 @@ export function estado(j) {
   const p = j.pasos || {};
   if (p.cierre) return 'cerrada';
   if (p.vuelta) return 'vuelta';
-  if (p.salida) return 'ruta';
+  if (p.salida) return p.conteo ? 'contando' : 'ruta';
   if (p.carga) return 'cargando';
   if (p.lista) return 'lista';
   return 'borrador';
 }
 
-// Resultado del control contra facturación de una jornada
+// Resultado del control contra las ventas de una jornada
 export function controlFacturacion(j) {
   const t = totales(j);
   if (!t.contada) return { tipo: 'pendiente', texto: 'Falta contar la vuelta', t };
-  if (!t.conFact) return { tipo: 'sin-fact', texto: 'Falta cargar lo facturado', t };
-  if (t.diferencias.length === 0) return { tipo: 'ok', texto: 'Coincide con facturación', t };
+  if (!t.conFact) return { tipo: 'sin-fact', texto: 'Ventas pendientes', t };
+  if (t.diferencias.length === 0) return { tipo: 'ok', texto: 'Coincide con las ventas', t };
   const n = t.diferencias.length;
   return { tipo: 'dif', texto: n + (n === 1 ? ' producto no coincide' : ' productos no coinciden'), t };
 }

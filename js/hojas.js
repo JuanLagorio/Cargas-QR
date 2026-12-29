@@ -1,23 +1,29 @@
 // ── Hojas para imprimir ────────────────────────────────────────────────────
-// Una hoja por reparto, de dos tipos:
+// Una hoja por reparto, de tres tipos:
 //  • 'carga'    → HOJA DE CARGA, de hoy en adelante: Código · Producto · Carga · casillero
 //                 para tildar al subirlo al camión. Solo los productos que hay que cargar.
 //                 Lleva un QR arriba para abrir esa carga con el lector.
-//  • 'completa' → la jornada ya cerrada, igual a la grilla de papel:
+//  • 'control'  → HOJA DE CONTROL, con la vuelta contada: lo que salió, volvió y se fue,
+//                 contra lo vendido (Mobility + sin factura), y las firmas.
+//  • 'completa' → las planillas que vienen del programa actual, igual a la grilla de papel:
 //                 Código · Producto · Salida · Recarga · Vuelta · Diferencia.
 // La cantidad a cargar es lo que figura en la Salida (confirmada, o la sugerida si todavía no).
 
 import { predecirJornada } from './predict.js';
 import { sumarDias, jornadaId, esc, fmt, DIAS, deISO, capitalizar } from './util.js';
-import { ordenarProductos } from './catalogo.js';
-import { vueltaContada, cargado, estado } from './calc.js';
+import { ordenarProductos, esPapelOPano } from './catalogo.js';
+import {
+  vueltaContada, cargado, estado, tieneMovimiento, filaProducto, seControla, hayFacturacion, textoDiferencia, controlFacturacion
+} from './calc.js';
 import { codigoCarga, qrSVG } from './qr.js';
 
 // Qué planilla se puede imprimir de una jornada:
-//  'completa' → está cerrada.
+//  'control'  → ya se contó la vuelta (aunque falten las ventas: se completan a mano).
+//  'completa' → vino cerrada del programa actual.
 //  'carga'    → es de hoy en adelante y todavía no se contó la vuelta.
-//  null       → ninguna (un día pasado sin cerrar, o con la vuelta contada pero sin cerrar).
+//  null       → ninguna (un día pasado sin contar la vuelta).
 export function planillaImprimible(j, fecha, hoy) {
+  if (vueltaContada(j) && seControla(j)) return 'control';
   if (estado(j) === 'cerrada') return 'completa';
   if (fecha >= hoy && !vueltaContada(j)) return 'carga';
   return null;
@@ -62,6 +68,7 @@ export function valoresUsados(app) {
 }
 
 export async function datosHoja(app, fecha, repartoId, modo = 'carga') {
+  if (modo === 'control') return datosControl(app, fecha, repartoId);
   const opts = app.config.prediccion;
   await app.asegurarHistorial(fecha);
   const j = app.cache.get(jornadaId(fecha, repartoId));
@@ -118,6 +125,49 @@ export async function datosHoja(app, fecha, repartoId, modo = 'carga') {
       diferencia: completa ? suma('diferencia') : null,
       registrado: conVentas ? suma('registrado') : null
     }
+  };
+}
+
+// Hoja de control: dos tablas (bidones; papel, paños y bolsas) con lo que tuvo movimiento.
+async function datosControl(app, fecha, repartoId) {
+  await app.asegurarHistorial(fecha);
+  const j = app.cache.get(jornadaId(fecha, repartoId));
+  const items = (j && j.items) || {};
+  const conocidos = new Set(app.config.productos.map((p) => p.id));
+  const productos = [
+    ...ordenarProductos(app.config.productos),
+    ...Object.keys(items).filter((pid) => !conocidos.has(pid)).map((pid) => ({ id: pid, codigo: '', nombre: pid, medida: '' }))
+  ].filter((p) => tieneMovimiento(items[p.id]));
+  const filas = productos.map((p) => {
+    const f = filaProducto(j, p.id);
+    return { p, salio: f.cargado, volvio: n0(f.vuelta), seFue: f.vendido, vendido: f.ventas, sinFact: n0(f.sinFact), diferencia: f.diferencia };
+  });
+  const sumar = (fs) => {
+    const s = (k) => fs.reduce((a, f) => a + n0(f[k]), 0);
+    return {
+      salio: s('salio'), volvio: s('volvio'), seFue: s('seFue'), vendido: s('vendido'), sinFact: s('sinFact'),
+      falta: fs.reduce((a, f) => a + Math.max(0, n0(f.diferencia)), 0), sobra: fs.reduce((a, f) => a + Math.max(0, -n0(f.diferencia)), 0)
+    };
+  };
+  const porId = new Map(app.config.productos.map((p) => [p.id, p]));
+  return {
+    fecha,
+    modo: 'control',
+    control: true,
+    reparto: app.reparto(repartoId),
+    estado: estado(j),
+    datos: datosDelDia(app, j, fecha, repartoId),
+    salida: j.pasos.salida, vuelta: j.pasos.vuelta || j.pasos.cierre,
+    pendientes: !hayFacturacion(j),
+    resultado: controlFacturacion(j).texto,
+    grupos: [
+      { titulo: 'Bidones', filas: filas.filter((f) => !esPapelOPano(f.p)) },
+      { titulo: 'Papel, paños y bolsas', filas: filas.filter((f) => esPapelOPano(f.p)) }
+    ].filter((g) => g.filas.length).map((g) => ({ ...g, tot: sumar(g.filas) })),
+    tot: sumar(filas),
+    raros: (j.anomalias || []).map((a) => ({ codigo: a.codigo, p: porId.get(a.productoId) })),
+    otros: j.sinFactOtros || [],
+    nota: j.notas || ''
   };
 }
 
@@ -182,7 +232,53 @@ function htmlCarga(h) {
 }
 
 export function htmlHojas(hojas) {
-  return hojas.map((h) => h.completa ? htmlCompleta(h) : htmlCarga(h)).join('');
+  return hojas.map((h) => h.control ? htmlControl(h) : h.completa ? htmlCompleta(h) : htmlCarga(h)).join('');
+}
+
+// "07:42", o "30/12 07:42" si no fue ese mismo día
+function horaPapel(iso, fecha) {
+  const d = new Date(iso);
+  if (!iso || Number.isNaN(d.getTime())) return '';
+  const dos = (n) => String(n).padStart(2, '0');
+  const mismo = d.getFullYear() + '-' + dos(d.getMonth() + 1) + '-' + dos(d.getDate()) === fecha;
+  return (mismo ? '' : dos(d.getDate()) + '/' + dos(d.getMonth() + 1) + ' ') + dos(d.getHours()) + ':' + dos(d.getMinutes());
+}
+
+const nombreP = (p) => p.nombre + (p.medida ? ' ' + p.medida : '');
+
+// Hoja de control: se firma al terminar. Sin las ventas, Vendido y Diferencia van en blanco.
+function htmlControl(h) {
+  const conSinFact = (n, s) => fmt(n) + (s ? ' <span class="c-rv">(' + fmt(s) + ')</span>' : '');
+  const total = (nombre, t) => '<tr><td></td><th>' + nombre + '</th><td class="c-n">' + fmt(t.salio) + '</td><td class="c-n">' + fmt(t.volvio) + '</td><td class="c-n">' + fmt(t.seFue) + '</td>' +
+    '<td class="c-n">' + (h.pendientes ? '' : conSinFact(t.vendido, t.sinFact)) + '</td>' +
+    '<td class="c-dif">' + (h.pendientes ? '' : [t.falta && 'Falta ' + t.falta, t.sobra && 'Sobra ' + t.sobra].filter(Boolean).join(' · ') || '0') + '</td></tr>';
+  return '<section class="hoja hoja-control">' +
+    '<header class="hoja-cab">' +
+      '<div class="hoja-cab-izq">' +
+        '<h1 class="hoja-titulo">Control</h1>' +
+        '<table class="hoja-datos"><tbody>' +
+          '<tr><th>Reparto N°</th><td><b>' + esc(h.reparto.nombre) + '</b></td><th>Fecha</th><td>' + fechaPapel(h.fecha) + ' · ' + capitalizar(DIAS[deISO(h.fecha).getDay()]) + '</td></tr>' +
+          '<tr><th>Vendedor</th><td>' + esc(h.datos.vendedor || '') + '</td><th>Acompañante</th><td>' + esc(h.datos.acompanante || '') + '</td></tr>' +
+          '<tr><th>Camión</th><td>' + esc(h.datos.camion || '') + '</td><th>Controló</th><td>' + esc(h.datos.controlo || '') + '</td></tr>' +
+          '<tr><th>Hora de salida</th><td>' + horaPapel(h.salida, h.fecha) + '</td><th>Hora de vuelta</th><td>' + horaPapel(h.vuelta, h.fecha) + '</td></tr>' +
+        '</tbody></table>' +
+      '</div>' + LOGO +
+    '</header>' +
+    (h.pendientes ? '<p class="hoja-aviso"><b>Ventas pendientes:</b> falta lo facturado en Mobility.</p>' : '') +
+    h.grupos.map((g, i) => '<table class="hoja-tabla">' +
+      '<thead><tr><th class="c-cod">Código</th><th>' + g.titulo + '</th><th class="c-n">Salió</th><th class="c-n">Volvió</th><th class="c-n">Se fue</th><th class="c-n">Vendido</th><th class="c-dif">Diferencia</th></tr></thead>' +
+      '<tbody>' + g.filas.map((f) => '<tr><td class="c-cod">' + esc(f.p.codigo || '') + '</td><td class="c-prod">' + esc(nombreP(f.p)) + '</td>' +
+        '<td class="c-n">' + fmt(f.salio) + '</td><td class="c-n">' + fmt(f.volvio) + '</td><td class="c-n">' + fmt(f.seFue) + '</td>' +
+        '<td class="c-n">' + (h.pendientes ? '' : conSinFact(f.vendido, f.sinFact)) + '</td>' +
+        '<td class="c-dif' + (f.diferencia ? ' c-mal' : '') + '">' + (h.pendientes ? '' : textoDiferencia(f.diferencia)) + '</td></tr>').join('') + '</tbody>' +
+      '<tfoot>' + total('Total', g.tot) + (h.grupos.length > 1 && i === h.grupos.length - 1 ? total('Total general', h.tot) : '') + '</tfoot></table>').join('') +
+    '<p class="hoja-chica">(entre paréntesis: ventas sin factura)</p>' +
+    (h.raros.length ? '<p class="hoja-aviso"><b>Volvieron sin figurar en la salida:</b> ' + h.raros.slice(0, 20).map((r) => esc(r.codigo) + (r.p ? ' ' + esc(nombreP(r.p)) : '')).join(', ') +
+      (h.raros.length > 20 ? ' y ' + (h.raros.length - 20) + ' más' : '') + '.</p>' : '') +
+    (h.otros.length ? '<p class="hoja-aviso"><b>Vendido sin factura, de productos que no están en la lista:</b> ' + h.otros.map((o) => esc(o.nombre) + ' (' + fmt(o.n) + ')').join(', ') + '.</p>' : '') +
+    '<div class="hoja-nota"><b>Nota:</b> ' + esc(h.nota) + '</div>' +
+    '<footer class="hoja-firmas"><span>Controló' + (h.datos.controlo ? ': ' + esc(h.datos.controlo) : '') + '</span><span>Vendedor' + (h.datos.vendedor ? ': ' + esc(h.datos.vendedor) : '') + '</span></footer>' +
+  '</section>';
 }
 
 // Planilla completa, igual a la grilla de papel.
@@ -228,7 +324,7 @@ function htmlCompleta(h) {
 // Nombre sugerido del PDF: "Hoja de carga Reparto 1 2026-11-13" o "Planilla Reparto 1 2026-11-12".
 export function nombrePdf(hojas) {
   const h = hojas[0];
-  return (h.completa ? 'Planilla ' : 'Hoja de carga ') + (hojas.length === 1 ? h.reparto.nombre + ' ' : '') + h.fecha;
+  return (h.control ? 'Control ' : h.completa ? 'Planilla ' : 'Hoja de carga ') + (hojas.length === 1 ? h.reparto.nombre + ' ' : '') + h.fecha;
 }
 
 // Cada planilla tiene que entrar en UNA hoja A4. Si con todos sus
@@ -273,6 +369,7 @@ export function imprimirHojas(contenedor, hojas) {
 }
 
 export function resumenHoja(h) {
+  if (h.control) return 'Salió ' + fmt(h.tot.salio) + ' · volvió ' + fmt(h.tot.volvio) + ' · se fue ' + fmt(h.tot.seFue) + ' · ' + h.resultado.toLowerCase();
   if (h.completa) {
     return 'Salió ' + fmt(h.tot.salida) + (h.tot.recarga ? ' · recarga +' + fmt(h.tot.recarga) : '') +
       ' · volvió ' + fmt(h.tot.vuelta) + ' · diferencia ' + fmt(h.tot.diferencia);

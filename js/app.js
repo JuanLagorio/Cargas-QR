@@ -1,7 +1,7 @@
 // ── Arranque, ingreso, rutas y guardado ────────────────────────────────────
 import { LocalStore, FirebaseStore, fusionar } from './store.js';
-import { generarDemo } from './demo.js';
-import { hoyISO, sumarDias, rangosFaltantes, unirRangos, plural } from './util.js';
+import { generarDemo, ventasDeEjemplo } from './demo.js';
+import { hoyISO, sumarDias, rangosFaltantes, unirRangos, plural, jornadaId } from './util.js';
 import { rangoAnioAnterior } from './predict.js';
 import { leerVentas } from './ventas.js';
 import { leerProgramaActual, juntarConfig } from './viejo.js';
@@ -13,10 +13,12 @@ import * as vistaHistorial from './views/historial.js';
 import * as vistaAjustes from './views/ajustes.js';
 import * as vistaStickers from './views/stickers.js';
 import * as vistaSalida from './views/salida.js';
-import { recalcular } from './carga.js';
+import * as vistaVuelta from './views/vuelta.js';
+import { planillaAlDia, vueltaCerrada } from './vuelta.js';
 
 const CLAVE_MODO = 'donasol_qr_modo';
 const CLAVE_LECTOR = 'donasol_qr_lector';
+const CLAVE_REVISAR = 'donasol_qr_revisar'; // cargas donde se leyó algo y falta controlar con el servidor
 const $ = (id) => document.getElementById(id);
 function guardarLocal(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* nada */ } }
 function leerLocal(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -75,15 +77,11 @@ export const app = {
     return this.config.repartos.find((r) => r.id === id) || { id, nombre: id };
   },
 
-  // ¿Se compara con facturación? (se activa en Ajustes)
-  conFacturacion() {
-    return this.config.facturacion === true;
-  },
-
-  // Lo anotado en Registro de Ventas para ese día y reparto. null = no se pudo
-  // saber (modo prueba, sin internet); { jornadas: 0 } = no anotaron nada.
+  // Lo anotado en Registro de Ventas (sin factura) para ese día y reparto. null = no se
+  // pudo saber (sin internet); { jornadas: 0 } = no anotaron nada.
   async ventasRegistradas(fecha, repartoId) {
-    if (!this.store || this.store.modo !== 'firebase') return null;
+    if (!this.store) return null;
+    if (this.store.modo === 'prueba') return ventasDeEjemplo(this.cache.get(jornadaId(fecha, repartoId)));
     try {
       return await leerVentas(fecha, this.reparto(repartoId), this.config.productos);
     } catch (e) {
@@ -180,18 +178,44 @@ export const app = {
     return this.promesaCodigos;
   },
 
-  // Revisa lo que se leyó sin señal y no se conocía, y lo que se pasó de un camión a
-  // otro. Si esas cargas ya se habían cerrado, corrige sus números.
+  // En esta carga se leyó o se cerró algo desde este equipo: cuando haya internet y ya no
+  // esté en pantalla, se controla que los números y los bidones digan lo mismo que lo leído
+  // (con dos tablets, una sin señal, se pudo cerrar sin lo que leyó la otra).
+  revisarLuego(cargaId) {
+    this.enPantalla = cargaId;
+    if (this.porRevisar.has(cargaId)) return;
+    this.porRevisar.add(cargaId);
+    guardarLocal(CLAVE_REVISAR, [...this.porRevisar].join());
+  },
+  porRevisar: new Set((leerLocal(CLAVE_REVISAR) || '').split(',').filter(Boolean)),
+  enPantalla: null,
+
+  async ponerAlDia(cargaId) {
+    const st = this.store.stickers;
+    const movs = await st.getMovimientos(cargaId, { delServidor: true });
+    const j = await this.store.getJornada(cargaId);
+    if (!j) return;
+    const cambios = planillaAlDia(j, movs);
+    if (Object.keys(cambios).length) await this.guardar(cargaId, cambios);
+    if (vueltaCerrada(j)) await st.emparejar(movs);
+  },
+
+  // Revisa lo que se leyó sin señal y no se conocía, lo que se pasó de un camión a otro y
+  // las cargas que quedaron para controlar. Si ya se habían cerrado, corrige sus números.
   async resolverEscaneos() {
-    if (!this.store || (this.store.modo === 'firebase' && !navigator.onLine) || !this.hayPorConfirmar || this.resolviendo) return;
+    if (!this.store || (this.store.modo === 'firebase' && !navigator.onLine) || this.resolviendo) return;
+    const revisar = [...this.porRevisar].filter((id) => id !== this.enPantalla);
+    if (!this.hayPorConfirmar && !revisar.length) return;
     this.resolviendo = true;
     try {
       const st = this.store.stickers;
       this.hayPorConfirmar = false; // si mientras tanto se lee otro, se vuelve a poner
       const hechos = await st.resolverPorConfirmar();
-      for (const cargaId of new Set(hechos.flatMap((m) => [m.cargaId, m.otraCarga]).filter(Boolean))) {
-        const cambios = recalcular(await this.store.getJornada(cargaId), await st.getMovimientos(cargaId));
-        if (Object.keys(cambios).length) this.guardar(cargaId, { items: cambios });
+      for (const cargaId of new Set([...hechos.flatMap((m) => [m.cargaId, m.otraCarga]).filter(Boolean), ...revisar])) {
+        await this.ponerAlDia(cargaId);
+        if (cargaId === this.enPantalla) continue;
+        this.porRevisar.delete(cargaId);
+        guardarLocal(CLAVE_REVISAR, [...this.porRevisar].join());
       }
       const nuevos = hechos.filter((m) => !m.sacado);
       const mal = nuevos.filter((m) => m.rechazado).length;
@@ -265,6 +289,8 @@ const RUTAS = [
     params: (m) => ({ fecha: m[1], repartoId: decodeURIComponent(m[2]), paso: m[3] }) },
   { re: /^#\/salida\/(\d{4}-\d{2}-\d{2})\/([^/?]+)$/, nav: 'hoy', vista: vistaSalida,
     params: (m) => ({ fecha: m[1], repartoId: decodeURIComponent(m[2]) }) },
+  { re: /^#\/vuelta\/(\d{4}-\d{2}-\d{2})\/([^/?]+)$/, nav: 'hoy', vista: vistaVuelta,
+    params: (m) => ({ fecha: m[1], repartoId: decodeURIComponent(m[2]) }) },
   { re: /^#\/stickers(?:\/(impresos|lotes|medida))?$/, nav: 'stickers', vista: vistaStickers, params: (m) => ({ pestana: m[1] }) },
   { re: /^#\/panel$/, nav: 'panel', vista: vistaPanel, params: () => ({}) },
   { re: /^#\/historial$/, nav: 'historial', vista: vistaHistorial, params: () => ({}) },
@@ -279,6 +305,8 @@ async function navegar() {
   const ruta = RUTAS.find((r) => r.re.test(hash)) || RUTAS[0];
   const params = ruta.params(hash.match(ruta.re) || []);
   if (limpiarVista) { try { limpiarVista(); } catch (e) { /* nada */ } limpiarVista = null; }
+  app.enPantalla = null;
+  if (app.porRevisar.size) setTimeout(() => app.resolverEscaneos(), 3000);
   document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('activo', a.dataset.ruta === ruta.nav));
   const main = $('main');
   const gen = ++generacion;

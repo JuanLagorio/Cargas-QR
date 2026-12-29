@@ -34,14 +34,52 @@ test('hoja de carga: solo de hoy en adelante y sin vuelta contada', () => {
   // un día pasado sin cerrar: ninguna
   assert.equal(planillaImprimible(null, '2026-11-11', HOY), null);
   assert.equal(planillaImprimible(jornada('2026-11-11', {}, { salida: 1 }), '2026-11-11', HOY), null);
-  // hoy con la vuelta contada pero sin cerrar: ninguna (falta cerrar)
-  assert.equal(planillaImprimible(jornada(HOY, {}, { salida: 1, vuelta: 1 }), HOY, HOY), null);
 });
 
-test('planilla completa: solo con la jornada cerrada (de cualquier día pasado o de hoy)', () => {
+test('con la vuelta contada sale la hoja de control; las que vienen del programa actual, como la grilla', () => {
   const pasos = { salida: 1, vuelta: 1, cierre: 1 };
-  assert.equal(planillaImprimible(jornada('2026-10-06', {}, pasos), '2026-10-06', HOY), 'completa');
-  assert.equal(planillaImprimible(jornada(HOY, {}, pasos), HOY, HOY), 'completa');
+  const traida = (items, p) => ({ ...jornada('2026-10-06', items, p), traida: true });
+  assert.equal(planillaImprimible(jornada('2026-10-06', {}, pasos), '2026-10-06', HOY), 'control');
+  assert.equal(planillaImprimible(jornada(HOY, {}, { salida: 1, vuelta: 1 }), HOY, HOY), 'control'); // no hace falta cerrarla
+  assert.equal(planillaImprimible(traida({}, pasos), '2026-10-06', HOY), 'completa');
+  assert.equal(planillaImprimible(traida({ a: { salida: 2, fact: 2 } }, pasos), '2026-10-06', HOY), 'control');
+  assert.equal(planillaImprimible(traida({}, { salida: 1, vuelta: 1 }), '2026-10-06', HOY), null);
+});
+
+const horaLocal = (h, m) => new Date(2026, 10, 11, h, m).toISOString();
+const deControl = (mas = {}, items = {}) => ({
+  ...jornada('2026-11-11', { a: { salida: 18, recarga: 2, vuelta: 6, fact: 11, sinFact: 3 }, b: { salida: 5, vuelta: 1, fact: 3 }, x: { salida: 4, vuelta: 1, fact: 4 }, ...items },
+    { salida: horaLocal(7, 42), vuelta: horaLocal(17, 5) }), datos: { vendedor: 'Pérez', camion: '2', controlo: 'Ana' }, notas: 'Se regaló <1>', ...mas
+});
+async function hojaControl(j) {
+  const app = appCon([j]);
+  app.config.productos.push({ id: 'x', codigo: '138', nombre: 'Bolsas 1 × 1,20', medida: '', cat: 'otros', orden: 3 }, { id: 'y', codigo: '9', nombre: 'Sin movimiento', medida: '', orden: 4 });
+  const h = await datosHoja(app, '2026-11-11', 'r1', 'control');
+  return [h, htmlHojas([h])];
+}
+test('hoja de control: lo que se fue contra lo vendido, con palabras y sin signos', async () => {
+  const [h, html] = await hojaControl(deControl());
+  assert.deepEqual(h.grupos.map((g) => [g.titulo, g.filas.map((f) => [f.p.id, f.salio, f.volvio, f.seFue, f.vendido, f.sinFact, f.diferencia])]), [
+    ['Bidones', [['a', 20, 6, 14, 14, 3, 0], ['b', 5, 1, 4, 3, 0, 1]]],
+    ['Papel, paños y bolsas', [['x', 4, 1, 3, 4, 0, -1]]]
+  ]);
+  assert.match(html, /<td class="c-n">14 <span class="c-rv">\(3\)<\/span><\/td><td class="c-dif">0<\/td>/);
+  assert.match(html, /c-mal">Falta 1</);
+  assert.match(html, /c-mal">Sobra 1</);
+  assert.match(html, /Total general.*Falta 1 · Sobra 1/);  // una no tapa a la otra
+  assert.doesNotMatch(html, /[−-]\d|\(0\)|Sin movimiento/);
+  assert.match(html, /07:42.*17:05/);
+  assert.match(html, /entre paréntesis: ventas sin factura/);
+  assert.match(html, /Nota:<\/b> Se regaló &lt;1&gt;/);
+  assert.match(html, /Controló: Ana.*Vendedor: Pérez/);
+  assert.equal(nombrePdf([h]), 'Control Reparto 1 2026-11-11');
+});
+test('hoja de control sin las ventas: Vendido y Diferencia en blanco, y lo avisa', async () => {
+  const [h, html] = await hojaControl({ ...deControl({ anomalias: [{ codigo: 'HI000009', productoId: 'a', tipo: 'no-salio' }] }), items: { a: { salida: 20, vuelta: 6, sinFact: 3 } } });
+  assert.equal(h.pendientes, true);
+  assert.match(html, /Ventas pendientes/);
+  assert.match(html, /<td class="c-n">14<\/td><td class="c-n"><\/td><td class="c-dif"><\/td>/);
+  assert.match(html, /Volvieron sin figurar en la salida:<\/b> HI000009 Limpiador 5L/);
 });
 
 test('la hoja de carga deja vuelta y diferencia en blanco aunque ya se hayan anotado', async () => {
