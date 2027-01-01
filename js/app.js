@@ -3,7 +3,7 @@ import { LocalStore, FirebaseStore, fusionar } from './store.js';
 import { generarDemo, ventasDeEjemplo } from './demo.js';
 import { hoyISO, sumarDias, rangosFaltantes, unirRangos, plural, jornadaId } from './util.js';
 import { rangoAnioAnterior } from './predict.js';
-import { leerVentas } from './ventas.js';
+import { leerVentas, entrarVentas, salirVentas, esFaltaDePermiso } from './ventas.js';
 import { leerProgramaActual, juntarConfig } from './viejo.js';
 import { loQueVolvio, resumenPlanta } from './planta.js';
 import { ico, toast, temaActual, ponerTema, pintarTema } from './ui.js';
@@ -87,8 +87,11 @@ export const app = {
     if (!this.store) return null;
     if (this.store.modo === 'prueba') return ventasDeEjemplo(this.cache.get(jornadaId(fecha, repartoId)));
     try {
-      return await leerVentas(fecha, this.reparto(repartoId), this.config.productos);
+      const r = await leerVentas(fecha, this.reparto(repartoId), this.config.productos);
+      this.ventasSinPermiso = false;
+      return r;
     } catch (e) {
+      this.ventasSinPermiso = esFaltaDePermiso(e);
       console.warn('Registro de Ventas:', e);
       return null;
     }
@@ -252,6 +255,7 @@ export const app = {
       location.reload();
       return;
     }
+    await salirVentas();
     await FirebaseStore.iniciarApp().auth().signOut();
     location.hash = '';
     location.reload();
@@ -431,7 +435,10 @@ function prepararIngreso() {
     btn.disabled = true;
     btn.textContent = 'Ingresando…';
     try {
-      await FirebaseStore.iniciarApp().auth().signInWithEmailAndPassword($('ingreso-email').value.trim(), $('ingreso-clave').value);
+      const email = $('ingreso-email').value.trim();
+      const clave = $('ingreso-clave').value;
+      await FirebaseStore.iniciarApp().auth().signInWithEmailAndPassword(email, clave);
+      entrarVentas(email, clave);
     } catch (err) {
       const c = (err && err.code) || '';
       $('ingreso-error').textContent = c.includes('network')

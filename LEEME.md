@@ -26,7 +26,7 @@ Las pruebas de `tests/aislamiento.test.js` controlan esas reglas.
 | 6 | Panel y búsqueda por código y por lote | **Lista** |
 | 7 | Ver lo que volvió y lo que hay en planta al programar | **Lista** |
 
-Lo vendido sin factura se trae solo de Registro de Ventas. Lo facturado en Mobility lo trae el robot; mientras no esté instalado, se pega desde Excel o se anota a mano.
+Lo vendido sin factura se trae solo de Registro de Ventas, con la misma cuenta y contraseña con que se entra acá (tiene que estar creada también en ese proyecto de Firebase). Lo facturado en Mobility lo trae el robot; mientras no esté instalado, se pega desde Excel o se anota a mano.
 
 ## Puesta en marcha
 
