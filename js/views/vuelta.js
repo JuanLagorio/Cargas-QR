@@ -116,7 +116,7 @@ export async function render({ app, main, params, sigueVigente }) {
           detalle: anomalia ? 'Agregado igual: queda anotado en la hoja de control.' : n > salieron ? 'Volvieron más de los que salieron.' : ''
         });
       }
-      pintar();
+      toque.repintar();
     });
   }
 
@@ -146,7 +146,7 @@ export async function render({ app, main, params, sigueVigente }) {
     }
     if (codigo) alertas = [a, ...alertas.filter((x) => x.codigo !== codigo)].slice(0, 30);
     mostrar(a);
-    pintar();
+    toque.repintar();
   }
 
   // ── Pantalla ─────────────────────────────────────────────────────────────

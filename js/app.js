@@ -14,8 +14,10 @@ import * as vistaAjustes from './views/ajustes.js';
 import * as vistaStickers from './views/stickers.js';
 import * as vistaSalida from './views/salida.js';
 import * as vistaVuelta from './views/vuelta.js';
+import * as vistaBuscar from './views/buscar.js';
 import { planillaAlDia, vueltaCerrada } from './vuelta.js';
 import { pedido } from './mobility.js';
+import { conPaquetes } from './bolsas.js';
 
 const CLAVE_MODO = 'donasol_qr_modo';
 const CLAVE_LECTOR = 'donasol_qr_lector';
@@ -156,7 +158,7 @@ export const app = {
 
   async importar(lista) {
     await this.store.importarJornadas(lista);
-    lista.forEach((j) => this.cache.set(j.id, j));
+    lista.forEach((j) => this.cache.set(j.id, conPaquetes(j)));
   },
 
   // Lo que hay guardado en el programa actual (solo lectura).
@@ -297,6 +299,7 @@ const RUTAS = [
     params: (m) => ({ fecha: m[1], repartoId: decodeURIComponent(m[2]) }) },
   { re: /^#\/stickers(?:\/(impresos|lotes|medida))?$/, nav: 'stickers', vista: vistaStickers, params: (m) => ({ pestana: m[1] }) },
   { re: /^#\/panel$/, nav: 'panel', vista: vistaPanel, params: () => ({}) },
+  { re: /^#\/buscar(?:\/([A-Za-z]{2}\d{1,6}))?$/, nav: 'panel', vista: vistaBuscar, params: (m) => ({ q: m[1] }) },
   { re: /^#\/historial$/, nav: 'historial', vista: vistaHistorial, params: () => ({}) },
   { re: /^#\/ajustes$/, nav: 'ajustes', vista: vistaAjustes, params: () => ({}) }
 ];

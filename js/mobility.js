@@ -3,6 +3,7 @@
 // robot (carpeta robot/), que usa este mismo archivo: acá está qué suma y qué resta.
 import { normalizar } from './util.js';
 import { hayFacturacion, tieneMovimiento } from './calc.js';
+import { vaPorKilo, enKilos, unidadesDe } from './bolsas.js';
 
 // Cómo queda anotado en la planilla, en `mobility.estado`:
 //   pedido → buscando → listo
@@ -38,20 +39,6 @@ export function signoDe(tipo) {
   return null;
 }
 
-// Las bolsas se cobran por kilo pero salen por paquete. Acá va lo que pesa un paquete, más o
-// menos: en diciembre de 2026 los grandes pesaron de 9,7 a 12,5 kg y los chicos de 4,4 a 5,05.
-const KILOS_POR_PAQUETE = { 138: 11.5, 183: 4.7 };
-const enKilos = (n) => (n >= 1000 ? n / 1000 : n); // a veces va en gramos: 11500
-
-// Cantidad facturada → unidades que salieron del camión: 11,65 kg de bolsas grandes = 1 paquete.
-export function unidadesDe(codigo, cantidad) {
-  const peso = KILOS_POR_PAQUETE[codigo];
-  if (!peso) return cantidad;
-  const kilos = enKilos(cantidad);
-  if (Number.isInteger(kilos) && kilos < peso * 0.7) return kilos; // "2" no son 2 kilos: son 2 paquetes
-  return Math.max(1, Math.round(kilos / peso));
-}
-
 const redondo = (n) => Math.round(n * 100) / 100;
 
 // Unidades vendidas por producto.
@@ -79,7 +66,7 @@ export function sumarMobility(filas, { vendedor, productos }) {
     const pid = porCodigo.get(codigo);
     if (pid) {
       unidades[pid] = redondo((unidades[pid] || 0) + signo * n);
-      if (codigo in KILOS_POR_PAQUETE) {
+      if (vaPorKilo(codigo)) {
         const k = porKilo.get(pid) || { productoId: pid, kilos: 0 };
         k.kilos = redondo(k.kilos + signo * enKilos(cantidad));
         porKilo.set(pid, k);

@@ -1,6 +1,6 @@
 // ── Guardado de los stickers ───────────────────────────────────────────────
 // Misma interfaz en los dos modos (ver store.js):
-//   getLotes · guardarLotes · crear · getImpresiones · getCodigos · anular · anotarReimpresion
+//   getLotes · guardarLotes · crear · getImpresiones · getCodigos · getHistoria · anular · anotarReimpresion
 // Al cargar los camiones (todo esto anda sin señal: queda en el equipo y se envía después):
 //   abrirCodigos · escucharCarga · getMovimientos · cargar · sacar · resolverPorConfirmar
 // Cuando vuelven (también sin señal):
@@ -88,6 +88,10 @@ export class StickersLocal {
     return Object.values(this.d.codigos)
       .filter((c) => (codigo ? c.codigo === codigo : lote ? c.lote === lote : c.impresionId === impresionId))
       .sort(porCodigo).map((x) => ({ ...x }));
+  }
+
+  async getHistoria(codigo) {
+    return Object.values(this.d.movimientos).filter((m) => m.codigo === codigo).map((m) => ({ ...m }));
   }
 
   async anular(codigos) {
@@ -302,6 +306,11 @@ export class StickersFirebase {
     }
     const snap = await (lote ? col.where('lote', '==', lote) : col.where('impresionId', '==', impresionId)).get();
     return snap.docs.map((d) => d.data()).sort(porCodigo);
+  }
+
+  // Todo lo que le pasó a un bidón
+  async getHistoria(codigo) {
+    return (await this.db.collection(COLECCION_MOVIMIENTOS).where('codigo', '==', codigo).get()).docs.map((d) => ({ ...d.data(), id: d.id }));
   }
 
   // Mira cómo está cada uno en el servidor antes de anularlo: capaz que recién salió

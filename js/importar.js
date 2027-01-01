@@ -9,7 +9,8 @@
 // nombre + medida o por su código. Recarga, vuelta y facturado pueden ir vacíos.
 
 import { normalizar, num, jornadaId, idAleatorio } from './util.js';
-import { codigoDe, unidadesDe } from './mobility.js';
+import { codigoDe } from './mobility.js';
+import { unidadesDe } from './bolsas.js';
 
 export function claveProducto(p) {
   return normalizar(p.nombre + ' ' + (p.medida || ''));

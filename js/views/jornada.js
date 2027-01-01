@@ -8,6 +8,7 @@ import { predecirJornada } from '../predict.js';
 import { leerFacturacion } from '../importar.js';
 import { mobilityDeEjemplo } from '../demo.js';
 import { EN_CAMINO, pedido, hayQuePedir, situacion, vendedorDe } from '../mobility.js';
+import { esBolsa, paquetes } from '../bolsas.js';
 import { ordenarProductos } from '../catalogo.js';
 import { fusionar } from '../store.js';
 import { datosHoja, imprimirHojas, planillaImprimible, CAMPOS_DATOS, datosDelDia, datosPrevios, valoresUsados } from '../hojas.js';
@@ -129,7 +130,7 @@ export async function render({ app, main, params, sigueVigente }) {
   function cambiar(pid, campo, valor) {
     if (!j) crearBase();
     if (campo === 'fact') dejarAMano();
-    if (valor != null) valor = Math.max(0, Math.round(valor));
+    if (valor != null) valor = Math.max(0, Math.round(paquetes(pid, valor)));
     const antes = j.items[pid] || {};
     const habiaVentas = hayFacturacion(j);
     const cambio = { [campo]: valor };
@@ -968,9 +969,9 @@ export async function render({ app, main, params, sigueVigente }) {
       return;
     }
     if (t.dataset.campo) {
-      const limpio = t.value.replace(/[^0-9]/g, '');
-      if (limpio !== t.value) t.value = limpio;
       const pid = t.closest('[data-id]').dataset.id;
+      const limpio = t.value.replace(esBolsa(pid) ? /[^0-9.,]/g : /[^0-9]/g, ''); // de las bolsas se puede poner el peso
+      if (limpio !== t.value) t.value = limpio;
       cambiar(pid, t.dataset.campo, num(limpio));
     }
   });
@@ -979,6 +980,10 @@ export async function render({ app, main, params, sigueVigente }) {
     const t = e.target;
     if (t.id === 'f-ceros') { filtro.ocultarCeros = t.checked; pintarLista(); }
     if (t.id === 'f-dif') { filtro.soloDif = t.checked; pintarLista(); }
+    if (t.dataset.campo && j) { // se escribió un peso: queda en paquetes
+      const pid = t.closest('[data-id]').dataset.id;
+      if (esBolsa(pid) && t.value) t.value = (j.items[pid] || {})[t.dataset.campo] ?? '';
+    }
   });
 
   raiz.addEventListener('focusin', (e) => {

@@ -23,7 +23,7 @@ Las pruebas de `tests/aislamiento.test.js` controlan esas reglas.
 | 3 | Salida con lector, también sin señal | **Lista** (falta probarla con el lector y la tablet de verdad) |
 | 4 | Llegada con lector y hoja de control (Mobility a mano) | **Lista** (falta probarla con el lector y la tablet de verdad) |
 | 5 | Robot de Mobility | **Lista** (falta instalarlo en la PC de administración) |
-| 6 | Panel y búsqueda por código y por lote | Falta |
+| 6 | Panel y búsqueda por código y por lote | **Lista** |
 | 7 | Ver lo que volvió y lo que hay en planta al programar | Falta |
 
 Lo vendido sin factura se trae solo de Registro de Ventas. Lo facturado en Mobility lo trae el robot; mientras no esté instalado, se pega desde Excel o se anota a mano.
@@ -78,6 +78,17 @@ Después de la vuelta se abre el paso **Control**. Compara lo que **se fue** (sa
 - Los regalos no se calculan: los explica en la nota quien controla.
 - **Hoja de control:** una A4 con todo eso, la nota y las dos firmas. Entre paréntesis va lo vendido sin factura. Si faltan las ventas, sale con esas columnas en blanco.
 
+## Panel y búsqueda
+
+**Por día y camión** (arriba en el Panel): a qué hora salió y volvió cada camión, cuánto cargó y cuánto volvió, la diferencia con las ventas y las alertas. Las alertas son bidones que figuraban vendidos o en otro camión y se cargaron igual, los que volvieron sin haber salido, códigos sin confirmar, camiones que nunca volvieron y problemas con Mobility. Abajo de la tabla dice cuál es cada una.
+
+**Buscar un bidón o un lote:** en el Panel se escribe el código (HI000123) o el lote (HI12), o se toca **Leer un sticker** para usar el lector o la cámara.
+
+- **Un bidón:** dónde está ahora y su historia completa, desde que se imprimió el sticker.
+- **Un lote:** cuántos hay en planta, en qué camión, vendidos (qué día y en qué reparto) y anulados, con los códigos de cada grupo.
+
+Si la vuelta de un camión se contó sin leer los QR, sus bidones siguen figurando en el camión, y la búsqueda lo aclara.
+
 ## Robot de Mobility
 
 Es un programa chico que queda andando, sin ventana, en la **PC de administración** (Windows). Cada 15 segundos se fija si se cerró una vuelta; si se cerró, entra a Mobility, baja *Productos por items* de ese día y ese reparto y anota lo facturado en la planilla. En Mobility solo lee.
@@ -105,7 +116,7 @@ En Ajustes → *Robot de Mobility* tiene que decir **Andando**. Se prende solo a
 
 - El código `4_4` de Mobility es el producto 4. Lo facturado que no está en la lista de productos se avisa aparte.
 - El reparto es la columna *Vendedor*: `reparto1`, `reparto2`, `reparto3`, `puntadeleste/piriapolis` (Reparto 4) y `costadeoro` (Reparto 5). Se corrige en Ajustes → Repartos.
-- **Bolsas:** se cobran por kilo pero salen por paquete, así que los kilos se pasan a paquetes (11,65 kg de las grandes es 1). Un paquete grande pesa unos 11,5 kg y uno chico unos 4,7. Si cambia el peso, se corrige en `KILOS_POR_PAQUETE`, en `js/mobility.js`. El control muestra los kilos y los paquetes.
+- **Bolsas:** se cobran por kilo pero salen por paquete, así que los kilos se pasan a paquetes (11,65 kg de las grandes es 1). Un paquete grande pesa unos 11,5 kg y uno chico unos 4,7. Si cambia el peso, se corrige en `KILOS_POR_PAQUETE`, en `js/bolsas.js`. El control muestra los kilos y los paquetes. Lo mismo con las planillas del programa actual, donde se anotan en gramos (11500): acá se ven en paquetes. En la planilla se puede escribir la cantidad de paquetes o el peso.
 
 **Para sacarlo:** en el Programador de tareas de Windows, borrar *Cargas QR - robot de Mobility*, y después la carpeta.
 

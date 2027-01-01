@@ -7,6 +7,7 @@
 import { configInicial } from './catalogo.js';
 import { firebaseConfig, NOMBRE_APP, COLECCION_CONFIG, COLECCION_JORNADAS, COLECCION_ROBOT } from './firebase-config.js';
 import { StickersLocal, StickersFirebase } from './store-stickers.js';
+import { conPaquetes } from './bolsas.js';
 
 function esObjeto(v) {
   return v && typeof v === 'object' && !Array.isArray(v);
@@ -81,7 +82,7 @@ export class LocalStore {
     window.addEventListener('storage', (e) => {
       if (e.key !== CLAVE) return;
       try { this.datos = JSON.parse(e.newValue) || this.datos; } catch (err) { return; }
-      this.oyentes.forEach((cbs, id) => cbs.forEach((cb) => cb(this.datos.jornadas[id] || null)));
+      this.oyentes.forEach((cbs, id) => cbs.forEach((cb) => cb(conPaquetes(this.datos.jornadas[id] || null))));
     });
   }
 
@@ -106,12 +107,12 @@ export class LocalStore {
   async getJornadas(desde, hasta) {
     return Object.values(this.datos.jornadas)
       .filter((j) => j.fecha >= desde && j.fecha <= hasta)
-      .map((j) => structuredClone(j));
+      .map((j) => conPaquetes(structuredClone(j)));
   }
 
   async getJornada(id) {
     const j = this.datos.jornadas[id];
-    return j ? structuredClone(j) : null;
+    return j ? conPaquetes(structuredClone(j)) : null;
   }
 
   async patchJornada(id, cambios) {
@@ -122,7 +123,7 @@ export class LocalStore {
     j.actualizadoPor = this.usuario;
     this.datos.jornadas[id] = j;
     this.persistir();
-    (this.oyentes.get(id) || []).forEach((cb) => cb(structuredClone(j)));
+    (this.oyentes.get(id) || []).forEach((cb) => cb(conPaquetes(structuredClone(j))));
   }
 
   async reemplazarJornada(id, j) {
@@ -207,12 +208,12 @@ export class FirebaseStore {
 
   async getJornadas(desde, hasta) {
     const snap = await this.col().where('fecha', '>=', desde).where('fecha', '<=', hasta).get();
-    return snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+    return snap.docs.map((d) => conPaquetes({ ...d.data(), id: d.id }));
   }
 
   async getJornada(id) {
     const snap = await this.col().doc(id).get();
-    return snap.exists ? { ...snap.data(), id } : null;
+    return snap.exists ? conPaquetes({ ...snap.data(), id }) : null;
   }
 
   async patchJornada(id, cambios) {
@@ -280,7 +281,7 @@ export class FirebaseStore {
   }
 
   escucharJornada(id, cb) {
-    const o = { salteado: null, avisar: (snap) => cb(snap.exists ? { ...snap.data(), id } : null) };
+    const o = { salteado: null, avisar: (snap) => cb(snap.exists ? conPaquetes({ ...snap.data(), id }) : null) };
     if (!this.oyentes.has(id)) this.oyentes.set(id, new Set());
     this.oyentes.get(id).add(o);
     const dejar = this.col().doc(id).onSnapshot((snap) => { if (this.sinAsentar.has(id)) o.salteado = snap; else o.avisar(snap); }, () => {});

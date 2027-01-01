@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { vendedorDe, codigoDe, signoDe, sumarMobility, unidadesDe, facturadoEnPlanilla, hayQuePedir, robotAnda, situacion } from '../js/mobility.js';
+import { vendedorDe, codigoDe, signoDe, sumarMobility, facturadoEnPlanilla, hayQuePedir, robotAnda, situacion } from '../js/mobility.js';
 import { diferencia, hayFacturacion, tieneMovimiento } from '../js/calc.js';
+import { unidadesDe } from '../js/bolsas.js';
 import { configInicial } from '../js/catalogo.js';
 
 const productos = [{ id: 'hipo', codigo: '4' }, { id: 'sham', codigo: '43' }, { id: 'ideal', codigo: '169' }, { id: 'bolsa', codigo: '183' }];

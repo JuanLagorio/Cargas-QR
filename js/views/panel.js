@@ -1,9 +1,11 @@
 // ── Panel de control (pensado para la PC, también anda en tablet) ──────────
 import { hoyISO, sumarDias, fechaCorta, capitalizar, esc, fmt, pct, lunesDe, deISO } from '../util.js';
-import { estado, totales, vueltaContada, seControla, hayFacturacion, textoDiferencia, ESTADOS } from '../calc.js';
+import { estado, totales, vueltaContada, seControla, hayFacturacion, controlFacturacion, textoDiferencia, ESTADOS } from '../calc.js';
 import { EN_CAMINO } from '../mobility.js';
+import { alertas, seLeyo, leerBusqueda } from '../rastreo.js';
+import { hora } from './lectura.js';
 import { evaluar } from '../predict.js';
-import { ico, pildoraEstado, toast } from '../ui.js';
+import { ico, pildora, pildoraEstado, toast } from '../ui.js';
 import { datosHoja, imprimirHojas, resumenHoja, planillaImprimible } from '../hojas.js';
 import { diaSemana, jornadaId, proximoDia } from '../util.js';
 
@@ -21,6 +23,10 @@ const filtro = { rango: '30', reparto: '' };
 //  final → planillas terminadas, de jornadas cerradas (salida, recarga, vuelta y diferencia).
 const cargaSel = { fecha: null, repartos: null };
 const finalSel = { fecha: null, repartos: null };
+// Qué día se mira en "Por día y camión", y lo leído de cada planilla. No se pide de nuevo si ya
+// volvió y la planilla no cambió; si el camión está abierto, a lo sumo una vez por minuto.
+const diaSel = { fecha: null };
+const leidos = new Map(); // id → { version, cuando, movs }
 
 // El día anterior de reparto (salta el domingo)
 function diaAnterior(iso) {
@@ -66,6 +72,12 @@ function porJornada(difs) {
     .sort((a, b) => (a.j.fecha + a.j.repartoId < b.j.fecha + b.j.repartoId ? 1 : -1));
 }
 
+// "Falta 3 · Sobra 1"
+function textoTotal(lista) {
+  const suma = (signo) => lista.reduce((a, d) => a + Math.max(0, signo * d.diferencia), 0);
+  return [suma(1) && 'Falta ' + suma(1), suma(-1) && 'Sobra ' + suma(-1)].filter(Boolean).join(' · ');
+}
+
 function medidor(valor) {
   if (valor == null) return '';
   const nivel = valor >= 0.75 ? 'bien' : valor >= 0.5 ? 'aviso' : 'mal';
@@ -76,6 +88,74 @@ function medidor(valor) {
 export async function render({ app, main, sigueVigente }) {
   const hoy = hoyISO();
   main.innerHTML = '<div class="vacio sutil">Cargando el panel…</div>';
+
+  // ── Por día y camión: horas, diferencias y alertas ─────────────────────
+  async function movimientosDe(j) {
+    if (!seLeyo(j)) return [];
+    const version = JSON.stringify([j.pasos, j.actualizado, j.items]);
+    const ya = leidos.get(j.id);
+    if (ya && ya.version === version && (vueltaContada(j) || Date.now() - ya.cuando < 60000)) return ya.movs;
+    const movs = await app.store.stickers.getMovimientos(j.id);
+    leidos.set(j.id, { version, cuando: Date.now(), movs });
+    return movs;
+  }
+
+  function celdaControl(j) {
+    const c = controlFacturacion(j);
+    if (!seControla(j) || c.tipo === 'pendiente') return '<span class="sutil">—</span>';
+    if (c.tipo === 'sin-fact') return '<span class="sutil">Ventas pendientes</span>';
+    return c.tipo === 'ok' ? '<span class="dif dif-ok">' + ico('ok') + '0</span>' : '<span class="dif dif-mal">' + ico('alerta') + textoTotal(c.t.diferencias) + '</span>';
+  }
+
+  async function pintarDia(raiz) {
+    const cont = raiz.querySelector('#por-dia');
+    if (!diaSel.fecha || diaSel.fecha > hoy) diaSel.fecha = hoy;
+    const fecha = diaSel.fecha;
+    const ant = diaAnterior(hoy);
+    await app.asegurarRango(fecha, fecha);
+    await traerDia(app, fecha);
+    if (!sigueVigente() || !cont.isConnected || fecha !== diaSel.fecha) return;
+    // De un día pasado, solo los que salieron
+    const lista = repartosDelDia(fecha).filter((x) => x.j || fecha === hoy);
+    const dos = (arriba, abajo) => arriba + (abajo ? '<span class="sutil">' + abajo + '</span>' : '');
+    const filas = lista.map(({ id, j }) => {
+      const p = (j && j.pasos) || {};
+      const d = (j && j.datos) || {};
+      const t = totales(j);
+      const href = '#/j/' + fecha + '/' + encodeURIComponent(id);
+      return '<tr data-href="' + href + '" data-carga="' + esc(j ? j.id : '') + '"><th scope="row"><a href="' + href + '">' + esc(app.reparto(id).nombre) + '</a>' +
+          dos('', [d.camion && 'Camión ' + esc(d.camion), d.vendedor && esc(d.vendedor)].filter(Boolean).join(' · ')) + '</th>' +
+        '<td>' + pildoraEstado(estado(j)) + '</td>' +
+        '<td class="num">' + (p.salida ? dos('<b>' + hora(p.salida) + '</b>', p.carga ? 'desde ' + hora(p.carga) : '') : '—') + '</td>' +
+        '<td class="num">' + (p.vuelta ? '<b>' + hora(p.vuelta) + '</b>' : '—') + '</td>' +
+        '<td class="num">' + (p.salida ? dos(fmt(t.cargado), t.recarga ? fmt(t.recarga) + ' de recarga' : '') : '—') + '</td>' +
+        '<td class="num">' + (t.contada ? fmt(t.vuelta) : '—') + '</td>' +
+        '<td>' + celdaControl(j) + '</td><td class="celda-alertas">' + (j ? '<span class="sutil">…</span>' : '—') + '</td></tr>';
+    }).join('');
+    cont.innerHTML = '<h2>' + ico('camion') + 'Por día y camión</h2>' +
+      '<div class="filtros"><div class="segmentado" role="group" aria-label="Día">' +
+        botonDia('dia', hoy, fecha, 'Hoy') + botonDia('dia', ant, fecha, capitalizar(fechaCorta(ant))) + '</div>' +
+        '<input type="date" id="dia-fecha" max="' + hoy + '" value="' + fecha + '" aria-label="Otro día" /></div>' +
+      (filas ? '<div class="tabla-scroll"><table class="tabla tabla-click"><thead><tr><th scope="col">Reparto</th><th scope="col">Estado</th><th scope="col" class="num">Salió a las</th><th scope="col" class="num">Volvió a las</th>' +
+        '<th scope="col" class="num">Cargó</th><th scope="col" class="num">Volvió</th><th scope="col">Diferencia</th><th scope="col">Alertas</th></tr></thead><tbody>' + filas + '</tbody></table></div><div id="dia-alertas"></div>'
+        : '<p class="sutil">Ese día no salió ningún camión.</p>');
+
+    // Las alertas llegan después: hay que pedir lo que se leyó en cada camión.
+    const conAlertas = await Promise.all(lista.filter((x) => x.j).map(async ({ id, j }) => {
+      const movs = await movimientosDe(j).catch((e) => { console.warn(e); return null; });
+      return { id, j, movs, avisos: alertas(j, movs, hoy) };
+    }));
+    if (!sigueVigente() || !cont.isConnected || fecha !== diaSel.fecha) return;
+    conAlertas.forEach(({ j, movs, avisos }) => {
+      const celda = cont.querySelector('[data-carga="' + CSS.escape(j.id) + '"] .celda-alertas');
+      if (celda) celda.innerHTML = avisos.length ? pildora(String(avisos.length), avisos.some((a) => a.grave) ? 'mal' : 'aviso', 'alerta') : movs ? '<span class="sutil">Ninguna</span>' : '<span class="sutil">Sin señal</span>';
+    });
+    const nombreDe = (pid) => { const p = app.producto(pid); return p ? p.nombre + (p.medida ? ' ' + p.medida : '') : ''; };
+    cont.querySelector('#dia-alertas').innerHTML = conAlertas.filter((x) => x.avisos.length).map(({ id, avisos }) =>
+      '<h3>' + esc(app.reparto(id).nombre) + '</h3><ul class="alertas-dia">' + avisos.map((a) => '<li>' + ico('alerta') + '<span>' +
+        (a.codigo ? '<a class="enlace" href="#/buscar/' + esc(a.codigo) + '">' + esc(a.codigo) + '</a> ' : '') +
+        (a.productoId ? esc(nombreDe(a.productoId)) + ': ' : a.codigo ? ': ' : '') + esc(a.codigo || a.productoId ? a.texto : capitalizar(a.texto)) + '</span></li>').join('') + '</ul>').join('');
+  }
 
   // ── Hojas de carga (de hoy en adelante) ────────────────────────────────
   async function pintarCarga(raiz) {
@@ -209,13 +289,6 @@ export async function render({ app, main, sigueVigente }) {
         (busca || app.store.modo === 'prueba' ? '' : '<button class="btn btn-sec btn-chico" data-pedir="' + esc(j.id) + '">Reintentar</button>') + '</li>';
     }).join('');
 
-    // Hoy
-    const hoyHtml = app.repartosActivos().map((r) => {
-      const j = app.cache.get(hoy + '_' + r.id);
-      return '<a class="hoy-item" href="#/j/' + hoy + '/' + encodeURIComponent(r.id) + '">' +
-        '<span class="hoy-nombre">' + ico('camion') + esc(r.nombre) + '</span>' + pildoraEstado(estado(j)) + '</a>';
-    }).join('');
-
     // Por semana
     const semanas = {};
     contadas.forEach((j) => {
@@ -252,6 +325,8 @@ export async function render({ app, main, sigueVigente }) {
     main.innerHTML = '<div class="vista">' +
       '<div class="encabezado"><div><p class="antetitulo">Panel</p><h1>Cómo vienen los repartos</h1></div>' +
         '<button class="btn btn-sec btn-chico" id="btn-refrescar">' + ico('historial') + '<span>Actualizar</span></button></div>' +
+      '<form class="form-linea" id="pa-buscar"><div class="buscador">' + ico('buscar') + '<input type="search" id="pa-texto" placeholder="Bidón HI000123 o lote HI12" aria-label="Buscar un bidón o un lote" autocomplete="off" autocapitalize="characters" spellcheck="false" /></div>' +
+        '<button class="btn btn-sec">Buscar</button><a class="btn btn-sec" href="#/buscar">' + ico('qr') + 'Leer un sticker</a></form>' +
       '<div class="filtros">' +
         '<div class="segmentado" role="group" aria-label="Período">' +
           RANGOS.map((r) => '<button class="' + (filtro.rango === r.id ? 'activo' : '') + '" data-rango="' + r.id + '">' + r.nombre + '</button>').join('') +
@@ -259,7 +334,7 @@ export async function render({ app, main, sigueVigente }) {
         '<select id="f-reparto" aria-label="Reparto">' + repOpts + '</select>' +
       '</div>' +
 
-      '<section class="bloque"><h2>Hoy</h2><div class="hoy-lista">' + (hoyHtml || '<p class="sutil">Sin repartos.</p>') + '</div></section>' +
+      '<section class="bloque" id="por-dia"><h2>' + ico('camion') + 'Por día y camión</h2><p class="sutil">Calculando…</p></section>' +
 
       (sinVentas.length ? '<section class="bloque" id="sin-ventas"><h2>' + ico('info') + 'Ventas pendientes</h2><ul class="lista-simple">' + pendientesHtml + '</ul></section>' : '') +
 
@@ -286,8 +361,7 @@ export async function render({ app, main, sigueVigente }) {
                 const p = app.producto(d.id) || { nombre: d.id, medida: '' };
                 return esc(p.nombre + (p.medida ? ' ' + p.medida : '')) + ' (' + textoDiferencia(d.diferencia).toLowerCase() + ')';
               }).join(', ') + (lista.length > 3 ? ' y ' + (lista.length - 3) + ' más' : '');
-              const suma = (signo) => lista.reduce((a, d) => a + Math.max(0, signo * d.diferencia), 0);
-              const total = [suma(1) && 'Falta ' + suma(1), suma(-1) && 'Sobra ' + suma(-1)].filter(Boolean).join(' · ');
+              const total = textoTotal(lista);
               const href = '#/j/' + j.fecha + '/' + encodeURIComponent(j.repartoId) + '?paso=control';
               return '<tr data-href="' + href + '"><td>' + capitalizar(fechaCorta(j.fecha)) + '</td><td>' + esc(app.reparto(j.repartoId).nombre) + '</td>' +
                 '<td><b>' + lista.length + '</b> · <span class="sutil">' + nombres + '</span></td>' +
@@ -320,16 +394,24 @@ export async function render({ app, main, sigueVigente }) {
     '</div>';
 
     const raiz = main.firstElementChild;
+    pintarDia(raiz);
     pintarCarga(raiz);
     pintarFinal(raiz);
+    raiz.querySelector('#pa-buscar').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const b = leerBusqueda(raiz.querySelector('#pa-texto').value);
+      if (b) location.hash = '#/buscar/' + (b.lote || b.codigo);
+      else toast('Son dos letras y el número: HI000123 es un bidón, HI12 es un lote', 'mal');
+    });
     raiz.addEventListener('click', (e) => {
       const fila = e.target.closest('tr[data-href]');
       if (fila && !e.target.closest('a')) { location.hash = fila.dataset.href; return; }
       const b = e.target.closest('button');
       if (!b) return;
       if (b.dataset.rango) { filtro.rango = b.dataset.rango; pintar(false); }
-      if (b.id === 'btn-refrescar') pintar(true);
+      if (b.id === 'btn-refrescar') { leidos.clear(); pintar(true); }
       if (b.dataset.pedir) { app.pedirVentas(b.dataset.pedir); toast('Pedido al robot de Mobility', 'bien'); pintar(false); }
+      if (b.dataset.diaFecha) { diaSel.fecha = b.dataset.diaFecha; pintarDia(raiz); }
       if (b.dataset.cargaFecha) { cargaSel.fecha = b.dataset.cargaFecha; pintarCarga(raiz); }
       if (b.dataset.finalFecha) { finalSel.fecha = b.dataset.finalFecha; finalSel.repartos = null; pintarFinal(raiz); }
       if (b.id === 'btn-carga') imprimir(raiz, 'carga');
@@ -337,6 +419,7 @@ export async function render({ app, main, sigueVigente }) {
     });
     raiz.addEventListener('change', (e) => {
       const t = e.target;
+      if (t.id === 'dia-fecha' && t.value) { diaSel.fecha = t.value > hoy ? hoy : t.value; pintarDia(raiz); }
       if (t.id === 'carga-fecha' && t.value) {
         if (t.value < hoy) toast('La hoja de carga es de hoy en adelante');
         cargaSel.fecha = t.value < hoy ? hoy : t.value;

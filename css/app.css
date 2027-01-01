@@ -622,14 +622,6 @@ input.corto { width: 90px; }
 }
 .segmentado button.activo { background: var(--superficie); color: var(--tinta); box-shadow: var(--sombra), 0 0 0 1px var(--linea); }
 
-.hoy-lista { display: flex; gap: 10px; flex-wrap: wrap; }
-.hoy-item {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: 1 1 260px;
-  padding: 12px 14px; border-radius: 12px; border: 1px solid var(--linea-suave); background: var(--papel);
-  text-decoration: none; font-weight: 700;
-}
-.hoy-item:hover { border-color: var(--linea); }
-
 .hojas-repartos { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
 .hoja-opcion {
   display: flex; align-items: center; gap: 10px; flex: 1 1 260px; cursor: pointer;
@@ -641,8 +633,6 @@ input.corto { width: 90px; }
 .hoja-opcion .sutil { font-size: .85rem; }
 .hoja-opcion.hoja-no { cursor: default; border-style: dashed; background: transparent; }
 .hoja-opcion.hoja-no > span > b { color: var(--gris); }
-.hoy-nombre { display: flex; align-items: center; gap: 8px; }
-.hoy-nombre .ico { color: var(--rojo); }
 
 .tiles { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); margin-top: 18px; }
 .tile {
@@ -667,6 +657,33 @@ input.corto { width: 90px; }
 .rank-barra { display: flex; align-items: center; gap: 8px; }
 .rank-barra span { height: 16px; background: var(--serie); border-radius: 0 4px 4px 0; }
 .rank-barra b { font-variant-numeric: tabular-nums; font-size: .88rem; }
+
+/* Por día y camión */
+#por-dia td .sutil, #por-dia th .sutil { display: block; font-size: .82rem; font-weight: 500; }
+#por-dia td, #por-dia tbody th { white-space: nowrap; }
+#por-dia h3 { margin: 16px 0 4px; }
+.alertas-dia { list-style: none; margin: 0; padding: 0; }
+.alertas-dia li { display: flex; gap: 8px; padding: 6px 0; }
+.alertas-dia .ico { color: var(--aviso); width: 18px; height: 18px; flex: none; margin-top: 2px; }
+
+/* Buscar un bidón o un lote */
+.bu-cab { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+.bu-cab > span:not(.pildora) { font-weight: 700; font-size: 1.1rem; }
+.bu-donde { font-size: 1.15rem; margin: 10px 0 4px; }
+.buscar h3 { margin: 18px 0 8px; display: flex; align-items: center; gap: 10px; }
+.historia { list-style: none; margin: 0; padding: 0; }
+.historia li { display: flex; gap: 12px; padding: 0 0 16px; position: relative; }
+.historia li:not(:last-child)::before { content: ''; position: absolute; left: 15px; top: 32px; bottom: 0; width: 2px; background: var(--linea); }
+.historia .ico { flex: none; width: 32px; height: 32px; padding: 7px; border-radius: 50%; background: var(--suave); color: var(--tinta-2); }
+.historia li > div { display: flex; flex-direction: column; gap: 2px; padding-top: 4px; }
+.historia .sutil { font-size: .86rem; }
+.historia .nota { font-size: .92rem; }
+.paso-mal .ico { background: var(--mal-fondo); color: var(--mal); } .paso-mal .nota { color: var(--mal); }
+.paso-aviso .ico { background: var(--aviso-fondo); color: var(--aviso); } .paso-aviso .nota { color: var(--aviso); }
+.bu-grupo { border: 1px solid var(--linea-suave); border-radius: 12px; background: var(--papel); margin-bottom: 8px; padding: 0 14px; }
+.bu-grupo summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; cursor: pointer; }
+.bu-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0 14px; }
+.bu-chips a { padding: 7px 11px; border-radius: 8px; background: var(--suave); text-decoration: none; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* ── Ajustes ──────────────────────────────────────────────────────────── */
 .fila-ajuste { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }

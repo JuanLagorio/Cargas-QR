@@ -125,7 +125,7 @@ export async function render({ app, main, params, sigueVigente }) {
         // el otro camión lo descuenta, aunque ya haya cerrado
         if (anomalia === 'otro-camion') { app.hayPorConfirmar = true; setTimeout(() => app.resolverEscaneos(), 300); }
       }
-      pintar();
+      toque.repintar();
     });
   }
 
@@ -151,7 +151,7 @@ export async function render({ app, main, params, sigueVigente }) {
     else if (r.tipo === 'otro-camion') { a.titulo = 'Está en otro camión'; a.detalle = quien(app, r.cargaId) + '.'; a.accion = 'Pasarlo a este camión'; }
     if (codigo) alertas = [a, ...alertas.filter((x) => x.codigo !== codigo)].slice(0, 30);
     mostrar(a);
-    pintar();
+    toque.repintar();
   }
 
   // ── Recarga: el número de la planilla sigue solo a lo leído ──────────────
