@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { vendedorDe, codigoDe, signoDe, sumarMobility, facturadoEnPlanilla, hayQuePedir, robotAnda, situacion } from '../js/mobility.js';
+import { vendedorDe, codigoDe, signoDe, sumarMobility, unidadesDe, facturadoEnPlanilla, hayQuePedir, robotAnda, situacion } from '../js/mobility.js';
 import { diferencia, hayFacturacion, tieneMovimiento } from '../js/calc.js';
 import { configInicial } from '../js/catalogo.js';
 
@@ -54,12 +54,32 @@ test('lo que no está en la lista de productos y los documentos desconocidos se 
 
 test('la planilla queda con 0 en lo que salió y no se facturó', () => {
   const j = { items: { hipo: { salida: 5, vuelta: 1 }, sham: { pred: 3 }, ideal: { fact: 2 } } };
-  assert.deepEqual(facturadoEnPlanilla(j, { hipo: 4, bolsa: 5.05 }), { hipo: { fact: 4 }, ideal: { fact: 0 }, bolsa: { fact: 5.05 } });
+  assert.deepEqual(facturadoEnPlanilla(j, { hipo: 4, bolsa: 1 }), { hipo: { fact: 4 }, ideal: { fact: 0 }, bolsa: { fact: 1 } });
 });
 
-test('las bolsas van por kilo: 5,05 contra 5 no es una diferencia', () => {
-  assert.equal(diferencia({ salida: 5, vuelta: 0, fact: 5.05 }, true, true), 0);
-  assert.ok(Object.is(diferencia({ salida: 5, vuelta: 0, fact: 5.05 }, true, true), 0)); // y no −0
+test('las bolsas se facturan por kilo y salen por paquete', () => {
+  // todos los pesos de un paquete que hubo en diciembre de 2026
+  [12, 11.5, 12.15, 11.3, 9.7, 11.85, 11.65, 11.9, 12.5].forEach((k) => assert.equal(unidadesDe('138', k), 1, 'grande ' + k));
+  [4.6, 4.4, 5.05].forEach((k) => assert.equal(unidadesDe('183', k), 1, 'chica ' + k));
+  assert.equal(unidadesDe('138', 23.4), 2); // dos paquetes en el mismo renglón
+  assert.equal(unidadesDe('183', 14.1), 3);
+  assert.equal(unidadesDe('138', 11500), 1); // en gramos
+  assert.equal(unidadesDe('183', 9200), 2);
+  assert.equal(unidadesDe('138', 3), 3); // ya eran paquetes
+  assert.equal(unidadesDe('4', 12), 12); // el resto no se toca
+});
+
+test('bolsas: la anulada en gramos se va, y queda dicho cuántos kilos eran', () => {
+  const r = sumar([fila('E-Factura', '1', '183', '4600.00'), fila('Nota de Crédito de E-Factura', '2', '183', '4600.00'), fila('E-Factura', '3', '183', '4.60'), fila('E-Ticket', '4', '183', '5.05')]);
+  assert.deepEqual(r.unidades, { bolsa: 2 });
+  assert.deepEqual(r.porKilo, [{ productoId: 'bolsa', kilos: 9.65, n: 2 }]);
+  assert.equal(diferencia({ salida: 5, vuelta: 3, fact: r.unidades.bolsa }, true, true), 0);
+  assert.deepEqual(sumar([fila('E-Factura', '1', '183', '4600')]).porKilo, [{ productoId: 'bolsa', kilos: 4.6, n: 1 }]);
+  assert.deepEqual(sumar([fila('E-Factura', '1', '4_4', '2.00')]).porKilo, []);
+});
+
+test('la diferencia 0 no queda como −0', () => {
+  assert.ok(Object.is(diferencia({ salida: 5, vuelta: 0, fact: 5 }, true, true), 0));
   assert.equal(diferencia({ salida: 5, vuelta: 0, fact: 4 }, true, true), 1);
 });
 

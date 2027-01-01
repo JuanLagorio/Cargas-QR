@@ -16,6 +16,26 @@ export function toast(msg, tipo = '') {
   toastTimer = setTimeout(() => { el.className = 'toast'; }, 3200);
 }
 
+// Si un botón se redibuja entre que el dedo baja y sube, el toque se pierde. Con esto, lo que
+// se redibuja por un aviso de la base espera a que se levante el dedo.
+export function cuidarToque(pintar) {
+  let apoyado = false, falta = false, t;
+  const baja = () => { clearTimeout(t); apoyado = true; };
+  const sube = () => { clearTimeout(t); t = setTimeout(() => { apoyado = false; if (falta) { falta = false; pintar(); } }, 50); };
+  window.addEventListener('pointerdown', baja);
+  window.addEventListener('pointerup', sube);
+  window.addEventListener('pointercancel', sube);
+  return {
+    repintar() { if (apoyado) falta = true; else pintar(); },
+    dejar() {
+      clearTimeout(t);
+      window.removeEventListener('pointerdown', baja);
+      window.removeEventListener('pointerup', sube);
+      window.removeEventListener('pointercancel', sube);
+    }
+  };
+}
+
 const ICONO_TONO = { neutro: 'camion', info: 'camion', aviso: 'alerta', bien: 'ok', mal: 'alerta' };
 
 export function pildora(texto, tono, icono) {

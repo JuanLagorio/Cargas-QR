@@ -15,7 +15,7 @@ import {
 } from '../vuelta.js';
 import { pedido, hayQuePedir } from '../mobility.js';
 import { sonar, prepararSonido } from '../lector.js';
-import { ico, toast, confirmar, dialogo, miniatura, nombreProducto, pildora } from '../ui.js';
+import { ico, cuidarToque, toast, confirmar, dialogo, miniatura, nombreProducto, pildora } from '../ui.js';
 import {
   hora, diaMes, nombreDe, quien, planillaDe, marco, crearLectura, avisoSinCopia, avisosConfirmar, htmlAlertas, pildoraEnvio, filaMano, elegirProducto
 } from './lectura.js';
@@ -311,6 +311,7 @@ export async function render({ app, main, params, sigueVigente }) {
   esperando();
   pintar();
 
+  const toque = cuidarToque(pintar);
   const dejarMovs = datos.escucharCarga(id, (x) => {
     movs = x.movs;
     pendientes = x.pendientes;
@@ -320,7 +321,7 @@ export async function render({ app, main, params, sigueVigente }) {
       const cambios = planillaAlDia(j, movs);
       if (Object.keys(cambios).length) guardar(cambios);
     }
-    pintar();
+    toque.repintar();
   });
   const dejarJornada = app.store.escucharJornada(id, (remoto) => {
     if (!remoto) return;
@@ -328,13 +329,14 @@ export async function render({ app, main, params, sigueVigente }) {
     j = remoto;
     app.cache.set(id, remoto);
     if (estado(j) !== antes && (cerrada() || antes !== 'ruta')) esperando();
-    pintar();
+    toque.repintar();
   });
-  codigos.alCambiar = debounce(() => { if (sigueVigente()) pintar(); }, 300);
+  codigos.alCambiar = debounce(() => { if (sigueVigente()) toque.repintar(); }, 300);
   const apagar = L.encender();
 
   return () => {
     apagar();
+    toque.dejar();
     codigos.alCambiar = null;
     if (dejarMovs) dejarMovs();
     if (dejarJornada) dejarJornada();

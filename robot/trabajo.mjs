@@ -52,7 +52,7 @@ export class Robot {
     await this.anotar(j.id, j.mobility.pedido, (planilla) => {
       if (error) return { mobility: { estado: 'error', error, cuando: ahora() } };
       const r = sumarMobility(filas, { vendedor, productos: cfg.productos || [] });
-      const m = { cuando: ahora(), documentos: r.documentos, otros: r.otros, tiposRaros: r.tiposRaros, error: null };
+      const m = { cuando: ahora(), documentos: r.documentos, otros: r.otros, porKilo: r.porKilo, tiposRaros: r.tiposRaros, error: null };
       if (!r.documentos) return { mobility: { ...m, estado: 'vacio' } };
       const items = facturadoEnPlanilla(planilla, r.unidades);
       return { ...(Object.keys(items).length ? { items } : {}), sinMobility: false, mobility: { ...m, estado: 'listo' } };

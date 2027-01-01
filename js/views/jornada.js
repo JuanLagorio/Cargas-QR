@@ -445,8 +445,11 @@ export async function render({ app, main, params, sigueVigente }) {
       const m = j.mobility || {};
       const llego = m.estado === 'listo';
       const otros = (llego && m.otros || []).map((o) => esc(o.nombre || o.codigo) + ' (' + fmt(o.n) + ')').join(', ');
+      const kilos = (llego && m.porKilo || []).filter((k) => porId[k.productoId])
+        .map((k) => esc(porId[k.productoId].nombre) + ' (' + fmt(k.kilos, 2) + ' kg) = ' + k.n + (k.n === 1 ? ' paquete' : ' paquetes')).join(', ');
       const raras = (llego && m.tiposRaros || []).map(esc).join(', ');
       return aviso + (s.detalle ? '<div class="aviso" id="aviso-mobility">' + ico(m.estado === 'error' ? 'alerta' : s.buscando ? 'info' : 'ok') + '<p>' + (s.titulo ? '<b>' + s.titulo + '</b> ' : '') + esc(s.detalle) +
+        (kilos ? ' Por kilo: ' + kilos + '.' : '') +
         (otros ? ' <b>Facturado que no está en la lista de productos:</b> ' + otros + '.' : '') +
         (raras ? ' <b>No se contaron estos documentos:</b> ' + raras + '.' : '') + '</p>' + boton + '</div>' : '');
     }

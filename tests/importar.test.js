@@ -63,6 +63,12 @@ test('pegar facturación: suma cantidades y separa lo que no reconoce', () => {
   assert.deepEqual(r.noReconocidos, ['Cosa rara\t4']);
 });
 
+test('pegar facturación tal como sale del Excel de Mobility: 4_4 y las bolsas por kilo', () => {
+  const r = leerFacturacion('4_4\t10.00\n4_4\t2.00\n138\t11,65\n138\t12.15\n183\t4.60\nN/A\t1.00', cfg.productos);
+  assert.deepEqual(r.encontrados, { c4: 12, c138: 2, c183: 1 });
+  assert.deepEqual(r.noReconocidos, []);
+});
+
 test('exportar a CSV y volver a importar da lo mismo', () => {
   // la coma de "1 × 1,20" rompería el CSV sin comillas: por eso se exporta con comillas
   const j = [{ fecha: '2026-10-06', repartoId: 'r3', items: { c138: { salida: 5, recarga: 1, vuelta: 0, fact: 6 } } }];

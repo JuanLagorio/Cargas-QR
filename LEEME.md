@@ -105,7 +105,7 @@ En Ajustes → *Robot de Mobility* tiene que decir **Andando**. Se prende solo a
 
 - El código `4_4` de Mobility es el producto 4. Lo facturado que no está en la lista de productos se avisa aparte.
 - El reparto es la columna *Vendedor*: `reparto1`, `reparto2`, `reparto3`, `puntadeleste/piriapolis` (Reparto 4) y `costadeoro` (Reparto 5). Se corrige en Ajustes → Repartos.
-- Las bolsas se facturan por kilo: las diferencias se redondean a la unidad.
+- **Bolsas:** se cobran por kilo pero salen por paquete, así que los kilos se pasan a paquetes (11,65 kg de las grandes es 1). Un paquete grande pesa unos 11,5 kg y uno chico unos 4,7. Si cambia el peso, se corrige en `KILOS_POR_PAQUETE`, en `js/mobility.js`. El control muestra los kilos y los paquetes.
 
 **Para sacarlo:** en el Programador de tareas de Windows, borrar *Cargas QR - robot de Mobility*, y después la carpeta.
 

@@ -60,7 +60,7 @@ export function diferencia(it, contada, conFact) {
   const v = vendido(it, contada);
   if (v == null) return null;
   if (!conFact) return null;
-  return Math.round(v - ventas(it)) || 0; // las bolsas se facturan por kilo: 5,05 son 5
+  return Math.round(v - ventas(it)) || 0; // (|| 0 para que no quede −0)
 }
 
 export function filaProducto(j, productoId) {

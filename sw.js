@@ -5,7 +5,7 @@
 // OJO: la copia se guarda en IndexedDB y NO en "caches". Todas las apps de
 // juanlagorio.github.io comparten "caches", y las de Cargas y Ruta Clientes
 // borran las copias de las demás cada vez que se actualizan.
-const VERSION = 'cargasqr-v7';
+const VERSION = 'cargasqr-v8';
 const BASE = 'qr-copia-programa';
 const TABLA = 'archivos';
 

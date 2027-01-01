@@ -38,17 +38,33 @@ export function signoDe(tipo) {
   return null;
 }
 
+// Las bolsas se cobran por kilo pero salen por paquete. Acá va lo que pesa un paquete, más o
+// menos: en diciembre de 2026 los grandes pesaron de 9,7 a 12,5 kg y los chicos de 4,4 a 5,05.
+const KILOS_POR_PAQUETE = { 138: 11.5, 183: 4.7 };
+const enKilos = (n) => (n >= 1000 ? n / 1000 : n); // a veces va en gramos: 11500
+
+// Cantidad facturada → unidades que salieron del camión: 11,65 kg de bolsas grandes = 1 paquete.
+export function unidadesDe(codigo, cantidad) {
+  const peso = KILOS_POR_PAQUETE[codigo];
+  if (!peso) return cantidad;
+  const kilos = enKilos(cantidad);
+  if (Number.isInteger(kilos) && kilos < peso * 0.7) return kilos; // "2" no son 2 kilos: son 2 paquetes
+  return Math.max(1, Math.round(kilos / peso));
+}
+
 const redondo = (n) => Math.round(n * 100) / 100;
 
 // Unidades vendidas por producto.
 //  filas: [{ tipo, numero, vendedor, codigo, producto, cantidad }]
-//  → { unidades: { productoId: n }, otros: [{ codigo, nombre, n }], documentos, tiposRaros }
+//  → { unidades: { productoId: n }, otros: [{ codigo, nombre, n }], porKilo: [{ productoId, kilos, n }],
+//      documentos, tiposRaros }
 //  otros = lo que se facturó y no está en la lista de productos del programa
 export function sumarMobility(filas, { vendedor, productos }) {
   const porCodigo = new Map(productos.filter((p) => p.codigo).map((p) => [String(p.codigo), p.id]));
   const v = normalizar(vendedor);
   const unidades = {};
   const otros = new Map();
+  const porKilo = new Map();
   const documentos = new Set();
   const tiposRaros = new Set();
   filas.forEach((f) => {
@@ -57,15 +73,25 @@ export function sumarMobility(filas, { vendedor, productos }) {
     if (signo == null) tiposRaros.add(f.tipo);
     documentos.add(f.tipo + '|' + f.numero);
     const codigo = codigoDe(f.codigo);
-    const n = Number(String(f.cantidad).replace(',', '.'));
-    if (!signo || !codigo || !n) return;
+    const cantidad = Number(String(f.cantidad).replace(',', '.'));
+    if (!signo || !codigo || !cantidad) return;
+    const n = unidadesDe(codigo, cantidad);
     const pid = porCodigo.get(codigo);
-    if (pid) { unidades[pid] = redondo((unidades[pid] || 0) + signo * n); return; }
+    if (pid) {
+      unidades[pid] = redondo((unidades[pid] || 0) + signo * n);
+      if (codigo in KILOS_POR_PAQUETE) {
+        const k = porKilo.get(pid) || { productoId: pid, kilos: 0 };
+        k.kilos = redondo(k.kilos + signo * enKilos(cantidad));
+        porKilo.set(pid, k);
+      }
+      return;
+    }
     const o = otros.get(codigo) || { codigo, nombre: f.producto, n: 0 };
     o.n = redondo(o.n + signo * n);
     otros.set(codigo, o);
   });
-  return { unidades, otros: [...otros.values()].filter((o) => o.n), documentos: documentos.size, tiposRaros: [...tiposRaros] };
+  return { unidades, otros: [...otros.values()].filter((o) => o.n),
+    porKilo: [...porKilo.values()].filter((k) => k.kilos).map((k) => ({ ...k, n: unidades[k.productoId] })), documentos: documentos.size, tiposRaros: [...tiposRaros] };
 }
 
 // Lo que hay que anotar en la planilla: lo facturado de cada producto, y 0 en lo que salió

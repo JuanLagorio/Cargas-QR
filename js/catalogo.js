@@ -71,7 +71,7 @@ const GRILLA = [
   ['9',    'Suavizante',                         '10L',   'lavado',   'suavizante'],
   ['93',   'Limpiador Líquido',                  '5L',    'limpieza', 'limpiador-liquido'],
   ['95',   'Emulsión Neumáticos',                '5L',    'autos',    'emulsion-neumaticos'],
-  // OJO: una versión de la planilla dice 96 = 5L y 97 = 10L, la otra al revés.
+  // En una versión de la planilla están al revés. Mobility dice 96 = 5L y 97 = 10L.
   ['96',   'Vinagre',                            '5L',    'limpieza', 'vinagre'],
   ['97',   'Vinagre',                            '10L',   'limpieza', 'vinagre'],
   ['99',   'Paños Microfibra',                   '5 u.',  'textil',   'microfibras'],

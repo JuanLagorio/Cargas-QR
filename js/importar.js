@@ -9,6 +9,7 @@
 // nombre + medida o por su código. Recarga, vuelta y facturado pueden ir vacíos.
 
 import { normalizar, num, jornadaId, idAleatorio } from './util.js';
+import { codigoDe, unidadesDe } from './mobility.js';
 
 export function claveProducto(p) {
   return normalizar(p.nombre + ' ' + (p.medida || ''));
@@ -146,14 +147,15 @@ export function leerFacturacion(texto, productos) {
     }
     if (c.length < 2) { noReconocidos.push(linea.trim()); return; }
     const cant = num(c[c.length - 1]);
-    const nombre = c.slice(0, -1).join(' ');
-    const p = cant == null ? null : buscarProducto(nombre, productos);
+    const codigo = codigoDe(c.slice(0, -1).join(' '));
+    if (!codigo) return; // el redondeo (N/A)
+    const p = cant == null ? null : buscarProducto(codigo, productos);
     if (!p) {
       // cabeceras como "producto / cantidad" no cuentan como error
       if (cant != null) noReconocidos.push(linea.trim());
       return;
     }
-    encontrados[p.id] = (encontrados[p.id] || 0) + cant;
+    encontrados[p.id] = (encontrados[p.id] || 0) + unidadesDe(p.codigo, cant);
   });
   return { encontrados, noReconocidos };
 }
