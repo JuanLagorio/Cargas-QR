@@ -4,7 +4,7 @@
 //    Funciona sin internet (guarda en el equipo y sube cuando vuelve la señal).
 //  • LocalStore: "modo prueba", datos solo en este navegador.
 
-import { configInicial } from './catalogo.js';
+import { configInicial, codigoActual } from './catalogo.js';
 import { firebaseConfig, NOMBRE_APP, COLECCION_CONFIG, COLECCION_JORNADAS, COLECCION_ROBOT } from './firebase-config.js';
 import { StickersLocal, StickersFirebase } from './store-stickers.js';
 import { conPaquetes } from './bolsas.js';
@@ -50,6 +50,7 @@ export function completarConfig(cfg) {
   const fotoBase = Object.fromEntries(base.productos.map((p) => [p.id, p.foto]));
   const productos = conCodigos
     ? cfg.productos.map((p) => (!p.foto && !p.sinFoto && fotoBase[p.id] ? { ...p, foto: fotoBase[p.id] } : p))
+      .map((p) => (codigoActual(p.codigo) !== p.codigo ? { ...p, codigo: codigoActual(p.codigo) } : p))
     : base.productos;
   return {
     productos,

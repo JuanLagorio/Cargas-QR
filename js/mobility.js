@@ -4,6 +4,7 @@
 import { normalizar } from './util.js';
 import { hayFacturacion, tieneMovimiento } from './calc.js';
 import { vaPorKilo, enKilos, unidadesDe } from './bolsas.js';
+import { codigoActual } from './catalogo.js';
 
 // Cómo queda anotado en la planilla, en `mobility.estado`:
 //   pedido → buscando → listo
@@ -47,7 +48,7 @@ const redondo = (n) => Math.round(n * 100) / 100;
 //      documentos, tiposRaros }
 //  otros = lo que se facturó y no está en la lista de productos del programa
 export function sumarMobility(filas, { vendedor, productos }) {
-  const porCodigo = new Map(productos.filter((p) => p.codigo).map((p) => [String(p.codigo), p.id]));
+  const porCodigo = new Map(productos.filter((p) => p.codigo).map((p) => [codigoActual(String(p.codigo)), p.id]));
   const v = normalizar(vendedor);
   const unidades = {};
   const otros = new Map();
@@ -59,7 +60,7 @@ export function sumarMobility(filas, { vendedor, productos }) {
     const signo = signoDe(f.tipo);
     if (signo == null) tiposRaros.add(f.tipo);
     documentos.add(f.tipo + '|' + f.numero);
-    const codigo = codigoDe(f.codigo);
+    const codigo = codigoActual(codigoDe(f.codigo));
     const cantidad = Number(String(f.cantidad).replace(',', '.'));
     if (!signo || !codigo || !cantidad) return;
     const n = unidadesDe(codigo, cantidad);

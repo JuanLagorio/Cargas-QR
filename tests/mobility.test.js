@@ -113,3 +113,11 @@ test('los productos del Excel de ejemplo están en la lista del programa', () =>
   ['104', '108', '123', '128', '14_14', '169', '179', '17_17', '183', '185', '1_1', '20_20', '21_21', '29_29', '34_34', '37_37', '3_3', '42_42', '43_43',
     '46_46', '4_4', '60_60', '63_63', '64_64', '72_72', '73_73', '839', '88_88', '89_89', '8_8', '93_93', '97_97', '99'].forEach((c) => assert.ok(codigos.has(codigoDe(c)), c));
 });
+
+test('servilletas: lo facturado con 1310 (o con el 1185 de antes) va al mismo producto, aunque la lista guardada diga 1185', () => {
+  const fila = (codigo, cantidad) => ({ tipo: 'e-Ticket', numero: codigo, vendedor: 'reparto1', codigo, producto: 'Servilletas', cantidad });
+  ['1185', '1310'].forEach((codigo) => {
+    const r = sumarMobility([fila('1310_1310', 3), fila('1185', 2)], { vendedor: 'reparto1', productos: [{ id: 'c1185', codigo }] });
+    assert.deepEqual([r.unidades, r.otros], [{ c1185: 5 }, []]);
+  });
+});
