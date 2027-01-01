@@ -276,9 +276,9 @@ export async function render({ app, main, params, sigueVigente }) {
         : 'La ' + nombre + ' ya está confirmada. Para corregir algo, tocá Editar ' + nombre + ' (abajo).';
     }
     if (paso === 'salida' && !salidaConfirmada() && (listaConfirmada() || cargando())) {
-      ayuda = editando.salida ? 'Corregí la lista: se guarda sola. Al terminar tocá Listo.'
+      ayuda = editando.salida ? 'Corregí la carga: se guarda sola. Al terminar tocá Listo.'
         : cargando() ? 'El camión se está cargando. La salida queda confirmada al tocar Cerrar carga.'
-          : 'La lista está confirmada. Al cargar el camión, tocá Cargar con QR y leé los bidones.';
+          : 'La carga ya está armada. Al cargar el camión, tocá Cargar con QR y leé los bidones.';
     }
     if (paso === 'vuelta' && contando()) ayuda = 'Se está contando con QR. Los números quedan acá cuando se toque Cerrar vuelta.';
     $('#ayuda').textContent = ayuda;
@@ -649,11 +649,11 @@ export async function render({ app, main, params, sigueVigente }) {
       let tot = 0, prods = 0;
       productos.forEach((p) => { const v = salidaMostrada(p.id) || 0; tot += v; if (v > 0) prods++; });
       if (!salidaConfirmada() && editando.salida) {
-        texto = 'Corrigiendo la lista · <b>' + fmt(tot) + '</b> unidades';
+        texto = 'Corrigiendo la carga · <b>' + fmt(tot) + '</b> unidades';
         boton = '<button class="btn btn-primario" data-accion="listo-salida">' + ico('ok') + 'Listo</button>';
       } else if (!salidaConfirmada() && paso === 'salida' && (listaConfirmada() || cargando())) {
-        texto = (cargando() ? 'Cargando · lista de <b>' : 'Lista confirmada · <b>') + fmt(tot) + '</b> unidades';
-        boton = '<button class="btn btn-sec" data-accion="editar-salida">' + ico('editar') + 'Editar lista</button>' +
+        texto = (cargando() ? 'Cargando · previstas <b>' : 'Carga armada · <b>') + fmt(tot) + '</b> unidades';
+        boton = '<button class="btn btn-sec" data-accion="editar-salida">' + ico('editar') + 'Editar carga</button>' +
           (cargando() ? '' : '<button class="btn btn-sec" data-accion="confirmar-salida">Salió sin leer QR</button>') +
           '<a class="btn btn-primario" href="' + enlaceQR + '">' + ico('qr') + (cargando() ? 'Seguir cargando' : 'Cargar con QR') + '</a>';
       } else if (!salidaConfirmada()) {
@@ -773,8 +773,8 @@ export async function render({ app, main, params, sigueVigente }) {
   };
 
   async function confirmarLista() {
-    const ok = await confirmar('Confirmar la carga', 'La lista queda con ' + resumenSalida() + ', lista para imprimir y para cargar el camión con los QR. ' +
-      'Si después hace falta corregir algo, se puede con <b>Editar lista</b>.', 'Confirmar la carga');
+    const ok = await confirmar('Confirmar la carga', 'La carga queda con ' + resumenSalida() + ', lista para imprimir y para cargar el camión con los QR. ' +
+      'Si después hace falta corregir algo, se puede con <b>Editar carga</b>.', 'Confirmar la carga');
     if (!ok) return;
     fijarSalida();
     cambiarOtros({ pasos: { lista: ahoraISO() } });
@@ -783,7 +783,7 @@ export async function render({ app, main, params, sigueVigente }) {
     pintarTodo();
   }
 
-  // Sin leer los QR: el camión sale con lo que dice la lista.
+  // Sin leer los QR: el camión sale con lo que dice la carga armada.
   async function confirmarSalida() {
     const ok = await confirmar('Confirmar salida', 'Salen ' + resumenSalida() + ', <b>sin leer los QR</b>. Si después hace falta corregir algo, se puede con <b>Editar salida</b>.', 'Confirmar salida');
     if (!ok) return;
@@ -853,7 +853,7 @@ export async function render({ app, main, params, sigueVigente }) {
   async function listo(campo) {
     editando[campo] = false;
     await guardarAhora();
-    toast(campo === 'vuelta' ? 'Vuelta corregida' : salidaConfirmada() ? 'Salida corregida' : 'Lista corregida', 'bien');
+    toast(campo === 'vuelta' ? 'Vuelta corregida' : salidaConfirmada() ? 'Salida corregida' : 'Carga corregida', 'bien');
     pintarTodo();
   }
 

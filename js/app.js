@@ -329,6 +329,7 @@ async function navegar() {
     if (si) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   document.body.dataset.pantalla = ruta.pantalla || ruta.nav;
+  pintarTema(); // la barra del sistema acompaña al menú, que cambia al leer bidones
   document.title = ruta.titulo + ' · Cargas QR';
   window.scrollTo({ top: 0 });
   const main = $('main');

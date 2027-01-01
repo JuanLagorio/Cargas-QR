@@ -38,8 +38,8 @@ Sin hacer nada de esto también se puede probar: en la pantalla de ingreso, **Pr
 
 ## Uso
 
-- **Repartos** es la pantalla de inicio. Arriba se elige el día: hoy, el próximo día de reparto u otra fecha. Cada camión muestra por dónde va (lista, salida, vuelta, control) y el botón azul es siempre lo que toca hacer.
-- **Armar la carga**: se abre con la carga sugerida. Se ajusta, se completan camión, vendedor y acompañante (en *Datos del reparto*), y se toca **Confirmar la carga**: queda la lista, pero el camión todavía no salió. Tocando el número sugerido se ve por qué es ese.
+- **Repartos** es la pantalla de inicio. Arriba se elige el día: hoy, el próximo día de reparto u otra fecha. Cada camión muestra por dónde va (armado, salida, vuelta, control) y el botón amarillo es siempre lo que toca hacer.
+- **Armar la carga**: se abre con la carga sugerida. Se ajusta, se completan camión, vendedor y acompañante (en *Datos del reparto*), y se toca **Confirmar la carga**: queda armada, pero el camión todavía no salió. Tocando el número sugerido se ve por qué es ese.
 - **Volvió** y **En planta**, al lado de lo sugerido: cuánto volvió en los camiones la última vez que salieron y cuántos bidones con sticker hay en planta. Lo que volvió es lo que salió en un camión y no se vendió: abajo del nombre dice que se cargue primero, para que no quede producto viejo. También sale en la hoja impresa y al cargar con QR. La cantidad sugerida no cambia por esto.
 - **Imprimir**: la hoja de carga en A4, con un QR arriba. El QR dice, por ejemplo, `CARGA20261229R1`: la fecha y el reparto.
 - **Abrir una hoja**: abre esa carga leyendo el QR con el lector o escribiendo el código. En Repartos también se puede leer la hoja directamente, sin tocar nada.
@@ -52,7 +52,7 @@ En Repartos, **Cargar con QR** en el camión (o leer el QR de la hoja). Se leen 
 - **Con qué se lee:** el lector (como un teclado: no hay que tocar ningún campo), **Usar la cámara** o **Escribir código** (se pueden saltear los ceros: *hi 123*).
 - **Verde:** se contó. **Amarillo:** ya estaba leído, no se cuenta dos veces. **Rojo:** no se cargó (no existe, anulado, figura vendido, está en otro camión). Los dos últimos se pueden cargar igual y queda anotado.
 - **A mano:** todos los productos se pueden leer o contar a mano (botón *A mano*), tengan o no stickers impresos, y se pueden mezclar: leer 1 y contar 4. De lo contado a mano se sabe cuánto salió, pero no qué bidón.
-- **Cerrar carga:** guarda la hora y lo que salió de verdad, al lado de lo que decía la lista. Las diferencias se muestran pero no frenan. Lo que se lee después se suma como **recarga**. **Corregir la salida** la vuelve a abrir.
+- **Cerrar carga:** guarda la hora y lo que salió de verdad, al lado de lo que decía la carga armada. Las diferencias se muestran pero no frenan. Lo que se lee después se suma como **recarga**. **Corregir la salida** la vuelve a abrir.
 - **Salió sin leer QR** (en la planilla): para el día que no se pueda usar el lector.
 
 **Sin señal** funciona igual: cada lectura queda en el equipo y abajo dice cuántas faltan enviar. Un código que el equipo no conoce queda *a confirmar* y se revisa solo cuando vuelve internet; si la carga ya se había cerrado, se corrige el número. La tablet tiene que haber abierto esta pantalla una vez con internet.

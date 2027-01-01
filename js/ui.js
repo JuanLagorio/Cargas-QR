@@ -88,7 +88,7 @@ export function ponerTema(tema) {
 // El color de la barra del sistema y el botón del menú
 export function pintarTema() {
   const oscuro = temaActual() === 'dark';
-  document.querySelector('meta[name="theme-color"]').content = oscuro ? '#161F30' : '#FFFFFF';
+  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.querySelector('.barra')).backgroundColor;
   const b = document.getElementById('btn-tema');
   if (b) b.innerHTML = ico(oscuro ? 'hoy' : 'luna') + '<span>' + (oscuro ? 'Pantalla clara' : 'Pantalla oscura') + '</span>';
 }

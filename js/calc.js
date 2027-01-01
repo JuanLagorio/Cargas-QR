@@ -121,8 +121,8 @@ export function totales(j) {
 
 export const ESTADOS = {
   pendiente: { label: 'Sin empezar',        tono: 'neutro', paso: 0 },
-  borrador:  { label: 'Preparando salida',  tono: 'info',   paso: 0 },
-  lista:     { label: 'Lista para cargar',  tono: 'info',   paso: 0 },
+  borrador:  { label: 'Armando la carga',  tono: 'info',   paso: 0 },
+  lista:     { label: 'Carga armada',       tono: 'info',   paso: 0 },
   cargando:  { label: 'Cargando',           tono: 'aviso',  paso: 0 },
   ruta:      { label: 'En la calle',        tono: 'info',   paso: 1 },
   contando:  { label: 'Contando la vuelta', tono: 'aviso',  paso: 2 },

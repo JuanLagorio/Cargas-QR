@@ -127,7 +127,7 @@ export async function render({ app, main, params, sigueVigente }) {
         mostrar({
           tono: 'ok', codigo, producto: prod, nombre: c.nombre,
           cuenta: p === 'recarga' ? '+' + n : n + (meta ? ' / ' + meta : ''),
-          detalle: antes ? (antes === 1 ? 'Queda 1 que volvió sin vender: cargalo primero.' : 'Quedan ' + antes + ' que volvieron sin vender: cargalos primero.') : p === 'recarga' ? 'Recarga' : !meta ? 'No estaba en la lista. Se cuenta igual.' : n > meta ? plural(n - meta, 'más que la lista', 'más que la lista') : n === meta ? '¡Completo!' : ''
+          detalle: antes ? (antes === 1 ? 'Queda 1 que volvió sin vender: cargalo primero.' : 'Quedan ' + antes + ' que volvieron sin vender: cargalos primero.') : p === 'recarga' ? 'Recarga' : !meta ? 'No estaba en la carga armada. Se cuenta igual.' : n > meta ? plural(n - meta, 'más de lo armado', 'más de lo armado') : n === meta ? '¡Completo!' : ''
         });
         if (p === 'recarga') alDiaRecarga();
         // el otro camión lo descuenta, aunque ya haya cerrado
@@ -215,8 +215,8 @@ export async function render({ app, main, params, sigueVigente }) {
       avisoSinCopia(app) +
       (volvio() ? '<div class="aviso">' + ico('info') + '<p>Esta carga ya volvió: queda solo para mirar.</p></div>'
         : salio() ? '<div class="aviso">' + ico('camion') + '<p>Salió a las <b>' + hora(j.pasos.salida) + '</b>. Lo que leas ahora se suma como <b>recarga</b>.</p></div>'
-          : e === 'pendiente' || e === 'borrador' ? '<div class="aviso">' + ico('info') + '<p>La lista todavía es la sugerida: nadie la confirmó. Se puede cargar igual.</p>' +
-            '<a class="btn btn-sec btn-chico" href="#/j/' + fecha + '/' + encodeURIComponent(repartoId) + '">Ver la lista</a></div>' : '') +
+          : e === 'pendiente' || e === 'borrador' ? '<div class="aviso">' + ico('info') + '<p>La carga todavía es la sugerida: nadie la confirmó. Se puede cargar igual.</p>' +
+            '<a class="btn btn-sec btn-chico" href="#/j/' + fecha + '/' + encodeURIComponent(repartoId) + '">Ver la carga</a></div>' : '') +
       (enOtro.length ? '<div class="aviso aviso-mal">' + ico('alerta') + '<p><b>Leídos también en otro camión:</b> ' + enOtro.map((m) => esc(m.codigo) + ' (' + esc(quien(app, codigos.enMemoria(m.codigo).cargaId)) + ')').join(', ') +
         '. Si no están acá, sacalos en <b>Códigos leídos</b>.</p></div>' : '') +
       avisosConfirmar(movs.filter(ocupa));
@@ -226,7 +226,7 @@ export async function render({ app, main, params, sigueVigente }) {
     const stock = codigos.enPlanta();
     const visibles = productos.filter((x) => total(x.id) > 0 || extras.has(x.id) || (salio() ? false : objetivo(x.id) > 0));
     $('#sa-lista').innerHTML = gruposLista(visibles, (x) => leidos[x.id] || 0, (x, conQR) => fila(x, total(x.id), conQR, stock)) +
-      (!visibles.length ? '<div class="vacio"><p>' + (salio() ? 'Todavía no hay recarga.' : 'La lista está vacía: leé los bidones y se van sumando.') + '</p></div>' : '') +
+      (!visibles.length ? '<div class="vacio"><p>' + (salio() ? 'Todavía no hay recarga.' : 'Todavía no hay nada: leé los bidones y se van sumando.') + '</p></div>' : '') +
       (volvio() ? '' : '<button type="button" class="btn btn-sec btn-chico sa-otro" id="sa-otro">' + ico('mas') + 'Sumar a mano otro producto</button>');
 
     const lista = movs.filter((m) => ocupa(m) && !m.rechazado).sort((a, b) => (a.cuando < b.cuando ? 1 : -1));
@@ -266,7 +266,7 @@ export async function render({ app, main, params, sigueVigente }) {
     const sinConfirmar = movs.filter((m) => m.porConfirmar && ocupa(m)).length;
     const ok = await confirmar('Cerrar carga', 'Salen <b>' + fmt(total) + '</b> unidades.' +
       (sinConfirmar ? '</p><p>Hay ' + plural(sinConfirmar, 'código', 'códigos') + ' a confirmar: se suman solos cuando vuelva internet.' : '') +
-      (difs.length ? '</p><p>Diferencias con la lista (no frenan la salida):</p><ul class="lista-errores">' + difs.join('') + '</ul><p>' : '</p><p>Coincide con la lista.'), 'Cerrar carga');
+      (difs.length ? '</p><p>Diferencias con la carga armada (no frenan la salida):</p><ul class="lista-errores">' + difs.join('') + '</ul><p>' : '</p><p>Coincide con la carga armada.'), 'Cerrar carga');
     if (!ok) return;
     guardar({ items: contado(), pasos: { salida: ahoraISO() }, salidaQR: true, cargoUsuario: app.store.usuario });
     toast('Carga cerrada. ¡Buen reparto!', 'bien');

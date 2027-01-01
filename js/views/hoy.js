@@ -9,9 +9,9 @@ import { escucharLector, sonar } from '../lector.js';
 import { hora } from './lectura.js';
 
 // Botones de cada tarjeta: [texto, pantalla, ícono]. El primero es el principal.
-//  'j' = la planilla (la lista y el control) · 'salida' y 'vuelta' = leyendo los QR
+//  'j' = la planilla (la carga y el control) · 'salida' y 'vuelta' = leyendo los QR
 function acciones(e, futura) {
-  const lista = { pendiente: 'Armar la carga', borrador: 'Seguir armando la carga', lista: 'Ver la lista', cargando: 'Ver la lista' }[e];
+  const lista = { pendiente: 'Armar la carga', borrador: 'Seguir armando la carga', lista: 'Ver la carga', cargando: 'Ver la carga' }[e];
   if (lista) {
     const planilla = [lista, 'j', 'editar'];
     const cargar = [e === 'cargando' ? 'Seguir cargando' : 'Cargar con QR', 'salida', 'qr'];
@@ -32,7 +32,7 @@ function recorrido(j, e, fecha) {
     return !iso || Number.isNaN(d.getTime()) ? '' : aISO(d) === fecha ? hora(iso) : fechaCorta(aISO(d));
   };
   return '<ol class="recorrido" aria-label="Por dónde va">' +
-    [['Lista', p.lista], ['Salida', p.salida], ['Vuelta', p.vuelta], ['Control', p.cierre]].map(([nombre, iso], i) => {
+    [['Armado', p.lista], ['Salida', p.salida], ['Vuelta', p.vuelta], ['Control', p.cierre]].map(([nombre, iso], i) => {
       const hecho = i < AHORA[e], ahora = i === AHORA[e];
       return '<li' + (hecho ? ' class="hecho"' : ahora ? ' class="ahora" aria-current="step"' : '') + '>' +
         '<span class="parada" aria-hidden="true">' + (hecho ? ico('ok') : ahora ? ico('camion') : i + 1) + '</span>' + nombre +
@@ -53,8 +53,8 @@ function tarjeta(app, r, fecha) {
         (t.contada ? cifra('Volvió', t.vuelta) + cifra('Se fue', t.vendido) : '') + '</dl>'
     : '<p class="reparto-dice">' + {
       pendiente: 'La carga sugerida ya está lista para revisar.',
-      borrador: 'La lista está empezada y falta confirmarla.',
-      lista: 'Lista confirmada: <b>' + fmt(plan) + '</b> unidades.',
+      borrador: 'La carga está empezada y falta confirmarla.',
+      lista: 'Carga armada: <b>' + fmt(plan) + '</b> unidades.',
       cargando: 'Se está cargando el camión.'
     }[e] + '</p>';
   return '<article class="tarjeta reparto" data-reparto="' + esc(r.id) + '">' +
@@ -67,14 +67,14 @@ function tarjeta(app, r, fecha) {
   '</article>';
 }
 
-// Lo que volvió, para que se use primero. El detalle está en cada lista.
+// Lo que volvió, para que se use primero. El detalle está en cada carga.
 function avisoVolvio(app, fecha, hoy) {
   const v = fecha >= hoy ? app.volvio(fecha) : null;
   const falta = v ? v.camiones - v.contados : 0;
   if (!v || (!v.total && !falta)) return '';
   const cuando = cuandoVolvio(v.dia, hoy);
   return '<div class="aviso" id="aviso-volvio">' + ico('vuelta') + '<p>' +
-    (v.total ? '<b>' + capitalizar(cuando) + (v.total === 1 ? ' volvió 1 unidad sin vender.' : ' volvieron ' + fmt(v.total) + ' unidades sin vender.') + '</b> En cada lista está marcado qué cargar primero.' : '') +
+    (v.total ? '<b>' + capitalizar(cuando) + (v.total === 1 ? ' volvió 1 unidad sin vender.' : ' volvieron ' + fmt(v.total) + ' unidades sin vender.') + '</b> En cada carga está marcado qué cargar primero.' : '') +
     (falta ? ' Falta contar la vuelta de ' + plural(falta, 'camión', 'camiones') + (cuando.startsWith('el ') ? ' d' : ' de ') + cuando + '.' : '') + '</p></div>';
 }
 
