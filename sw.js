@@ -5,16 +5,17 @@
 // OJO: la copia se guarda en IndexedDB y NO en "caches". Todas las apps de
 // juanlagorio.github.io comparten "caches", y las de Cargas y Ruta Clientes
 // borran las copias de las demás cada vez que se actualizan.
-const VERSION = 'cargasqr-v10';
+const VERSION = 'cargasqr-v11';
 const BASE = 'qr-copia-programa';
 const TABLA = 'archivos';
 
 const APP = [
-  './', 'index.html', 'manifest.webmanifest', 'css/app.css',
+  './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/hojas.css',
+  'fuentes/atkinson.woff2', 'fuentes/atkinson-mono.woff2', 'fuentes/archivo.woff2', 'fuentes/figtree.woff2',
   'js/app.js', 'js/ui.js', 'js/util.js', 'js/calc.js', 'js/predict.js', 'js/store.js', 'js/viejo.js',
   'js/catalogo.js', 'js/importar.js', 'js/demo.js', 'js/firebase-config.js', 'js/hojas.js', 'js/ventas.js',
   'js/qr.js', 'js/qrcode.mjs', 'js/codigos.js', 'js/store-stickers.js', 'js/sticker.js', 'js/pdf.js',
-  'js/carga.js', 'js/vuelta.js', 'js/mobility.js', 'js/bolsas.js', 'js/rastreo.js', 'js/lector.js', 'js/camara.js', 'js/jsqr.mjs',
+  'js/carga.js', 'js/vuelta.js', 'js/planta.js', 'js/mobility.js', 'js/bolsas.js', 'js/rastreo.js', 'js/lector.js', 'js/camara.js', 'js/jsqr.mjs',
   'js/views/hoy.js', 'js/views/jornada.js', 'js/views/panel.js', 'js/views/historial.js', 'js/views/ajustes.js', 'js/views/stickers.js', 'js/views/salida.js', 'js/views/vuelta.js', 'js/views/lectura.js', 'js/views/buscar.js',
   'icons/icon-192.png', 'icons/app-192.png', 'icons/app-512.png', 'icons/app-180.png', 'icons/logo-donasol.jpg'
   // las fotos de productos se guardan solas la primera vez que se ven

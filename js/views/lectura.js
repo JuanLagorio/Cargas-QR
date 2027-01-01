@@ -6,7 +6,7 @@ import { cargaAbierta } from '../carga.js';
 import { completarCodigo } from '../codigos.js';
 import { escucharLector, sonar } from '../lector.js';
 import { abrirCamara, errorCamara } from '../camara.js';
-import { ico, toast, dialogo, pildora } from '../ui.js';
+import { ico, toast, dialogo, pildora, miniatura } from '../ui.js';
 import { plural } from '../util.js';
 
 const dos = (n) => String(n).padStart(2, '0');
@@ -37,14 +37,16 @@ export function marco(fecha) {
   return '<div class="vista salida">' +
     '<div class="encabezado"><div>' +
       '<a class="volver" href="#/hoy/' + fecha + '">' + ico('atras') + 'Repartos del día</a>' +
-      '<h1 id="sa-titulo"></h1><p class="sub" id="sa-sub"></p></div>' +
-      '<div class="acciones"><button type="button" class="btn btn-sec btn-chico" id="sa-camara">' + ico('camara') + '<span>Usar la cámara</span></button>' +
-      '<button type="button" class="btn btn-sec btn-chico" id="sa-escribir">' + ico('editar') + '<span>Escribir código</span></button></div></div>' +
+      '<h1 id="sa-titulo"></h1><p class="sub" id="sa-sub"></p></div></div>' +
     '<div id="sa-avisos"></div>' +
-    '<div class="sa-fijo"><div class="sa-video" id="sa-video" hidden><video playsinline muted></video></div>' +
-      '<div class="sa-ultimo" id="sa-ultimo" role="status" aria-live="assertive"></div></div>' +
-    '<div id="sa-alertas"></div><div id="sa-lista"></div>' +
-    '<details class="bloque sa-leidos" id="sa-leidos"><summary><h2 id="sa-leidos-t"></h2></summary><div id="sa-leidos-l"></div></details>' +
+    // el cartel queda siempre a la vista: arriba en la tablet, al costado en la PC
+    '<div class="sa-marco"><div class="sa-cuerpo"><div class="sa-fijo"><div class="sa-video" id="sa-video" hidden><video playsinline muted></video></div>' +
+      '<div class="sa-ultimo" id="sa-ultimo" role="status" aria-live="assertive"></div>' +
+      '<div class="sa-avance" id="sa-avance" role="progressbar" aria-valuemin="0" aria-valuemax="100" hidden><span></span></div>' +
+      '<div class="sa-herr"><button type="button" class="btn btn-sec btn-chico" id="sa-camara">' + ico('camara') + '<span>Usar la cámara</span></button>' +
+        '<button type="button" class="btn btn-sec btn-chico" id="sa-escribir">' + ico('editar') + '<span>Escribir código</span></button></div></div>' +
+    '<div class="sa-detalle"><div id="sa-alertas"></div><div id="sa-lista"></div>' +
+      '<details class="bloque sa-leidos" id="sa-leidos"><summary><h2 id="sa-leidos-t"></h2></summary><div id="sa-leidos-l"></div></details></div></div></div>' +
     '<div class="pie-fijo"><div class="pie-in pie-dos" id="sa-pie"></div></div></div>';
 }
 
@@ -102,12 +104,12 @@ export function crearLectura({ raiz, codigos, alLeer, sigueVigente }) {
     },
     olvidar() { anterior = { texto: '', cuando: 0 }; }, // si lo vuelven a leer enseguida, cuenta
 
-    // u: { tono: ok | repetido | alerta | espera, titulo, nombre, codigo, detalle, cuenta, accion }
+    // u: { tono: ok | repetido | alerta | espera, titulo, nombre, codigo, producto, detalle, cuenta, accion }
     mostrar(u, suena = true) {
       if (suena) sonar(u.tono);
       const el = $('#sa-ultimo');
       el.className = 'sa-ultimo sa-' + u.tono;
-      el.innerHTML = ico({ ok: 'ok', repetido: 'info', alerta: 'alerta', espera: 'buscar' }[u.tono]) +
+      el.innerHTML = ico({ ok: 'ok', repetido: 'info', alerta: 'alerta', espera: 'buscar' }[u.tono]) + (u.producto ? miniatura(u.producto) : '') +
         '<div class="sa-texto"><b class="sa-tit">' + esc(u.titulo || u.nombre || '') + '</b>' +
           '<span>' + [u.titulo && u.nombre ? esc(u.nombre) : '', u.codigo ? '<b>' + esc(u.codigo) + '</b>' : '', u.detalle ? esc(u.detalle) : ''].filter(Boolean).join(' · ') + '</span></div>' +
         (u.cuenta ? '<b class="sa-cuenta">' + esc(u.cuenta) + '</b>' : '') +
@@ -119,6 +121,17 @@ export function crearLectura({ raiz, codigos, alLeer, sigueVigente }) {
     esperando(titulo, detalle) {
       $('#sa-ultimo').className = 'sa-ultimo sa-espera';
       $('#sa-ultimo').innerHTML = ico('qr') + '<div class="sa-texto"><b class="sa-tit">' + titulo + '</b><span>' + detalle + '</span></div>';
+    },
+
+    // Cuánto va, de un vistazo. Con meta 0 no hay contra qué comparar.
+    avance(n, meta, texto) {
+      const el = $('#sa-avance');
+      const k = meta > 0 ? Math.min(1, n / meta) : 0;
+      el.hidden = !(meta > 0);
+      el.classList.toggle('lleno', meta > 0 && n === meta);
+      el.firstElementChild.style.transform = 'scaleX(' + k + ')';
+      el.setAttribute('aria-valuenow', String(Math.round(k * 100)));
+      el.setAttribute('aria-label', texto);
     },
 
     async escribir() {

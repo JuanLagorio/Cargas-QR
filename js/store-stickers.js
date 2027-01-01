@@ -15,6 +15,7 @@ import {
 } from './codigos.js';
 import { ocupa, enOtraCarga, cargaAbierta } from './carga.js';
 import { volvio, vendida, emparejar } from './vuelta.js';
+import { contarPlanta } from './planta.js';
 
 const porCodigo = (a, b) => (a.codigo.length - b.codigo.length) || (a.codigo < b.codigo ? -1 : 1);
 const ahoraISO = () => new Date().toISOString();
@@ -122,6 +123,7 @@ export class StickersLocal {
       buscar: async (codigo) => ({ c: mirar(codigo), seguro: true }),
       conNumero: (n) => Object.values(this.d.codigos).filter((c) => c.estado !== 'ANULADO' && Number(c.codigo.slice(2)) === n).map((c) => c.codigo),
       conSticker: () => new Set(Object.values(this.d.codigos).filter((c) => c.estado === 'EN_PLANTA' || c.estado === 'EN_CAMION').map((c) => c.productoId)),
+      enPlanta: () => contarPlanta(Object.values(this.d.codigos)),
       cerrar() {}
     };
   }
@@ -366,6 +368,7 @@ export class StickersFirebase {
       enMemoria: (codigo) => vivos.get(codigo) || null,
       conNumero: (n) => [...vivos.keys()].filter((k) => Number(k.slice(2)) === n),
       conSticker: () => new Set([...vivos.values()].map((c) => c.productoId)),
+      enPlanta: () => contarPlanta([...vivos.values()]),
       // Los que no están vivos: vendidos, anulados o que no existen. Hay que preguntar.
       buscar: async (codigo) => {
         if (vivos.has(codigo)) return { c: vivos.get(codigo), seguro: true };

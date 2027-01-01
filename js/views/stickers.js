@@ -1,6 +1,6 @@
 // ── Stickers: imprimir, ver los impresos, lotes y medida ───────────────────
 import { hoyISO, esc, normalizar, plural, fechaCorta, capitalizar, aISO } from '../util.js';
-import { ico, toast, confirmar, miniatura, nombreProducto, pildora } from '../ui.js';
+import { ico, toast, confirmar, miniatura, nombreProducto, pildora, pestanas } from '../ui.js';
 import { ordenarProductos, llevaSticker } from '../catalogo.js';
 import { ESTADOS_CODIGO, MAX_POR_VEZ, PRIMERO_PRUEBA, opcionesLote, limpiarLetra, letrasReservadas, letrasListas, nombreLote, leerCodigo, sePuedeAnular, formatoCodigo } from '../codigos.js';
 import { stickerSVG, pdfStickers, pdfHojaComun, pdfPrueba, STICKER_PRUEBA } from '../sticker.js';
@@ -60,10 +60,7 @@ export async function render({ app, main, params, sigueVigente }) {
     ' mm, <b>escala 100 %</b> y sin márgenes.</p>';
 
   main.innerHTML = '<div class="vista stickers">' +
-    '<div class="encabezado"><div><p class="antetitulo">Stickers</p><h1>' +
-      { imprimir: 'Imprimir stickers', impresos: 'Stickers impresos', lotes: 'Lotes por producto', medida: 'Medida del sticker' }[pestana] + '</h1></div>' +
-      '<nav class="segmentado" aria-label="Stickers">' + PESTANAS.map(([id, t, href]) =>
-        '<a class="' + (id === pestana ? 'activo' : '') + '"' + (id === pestana ? ' aria-current="page"' : '') + ' href="' + href + '">' + t + '</a>').join('') + '</nav></div>' +
+    '<div class="encabezado"><h1>Stickers</h1></div>' + pestanas(PESTANAS, pestana, 'Stickers') +
     '<div id="cuerpo"></div></div>';
   const cuerpo = main.querySelector('#cuerpo');
   const $ = (s) => cuerpo.querySelector(s);
@@ -230,10 +227,10 @@ export async function render({ app, main, params, sigueVigente }) {
         '<button class="btn btn-sec">Buscar</button></form></section>' +
       '<div id="im-codigos"></div>' +
       '<section class="bloque"><h2>Últimas impresiones</h2>' + (impresiones.length
-        ? '<div class="tabla-scroll"><table class="tabla"><thead><tr><th scope="col">Cuándo</th><th scope="col">Producto</th><th scope="col">Lote</th><th scope="col">Códigos</th><th scope="col" class="num">Cantidad</th><th scope="col"><span class="sr">Ver</span></th></tr></thead><tbody>' +
-          impresiones.map((i) => '<tr><td>' + esc(cuandoTexto(i.cuando)) + '</td><td>' + esc(i.nombre) + '</td><td><b>' + esc(i.lote) + '</b></td>' +
-            '<td>' + esc(i.desde) + (i.cantidad > 1 ? ' a ' + esc(i.hasta) : '') + '</td><td class="num">' + i.cantidad + '</td>' +
-            '<td><button type="button" class="btn btn-sec btn-chico" data-ver="' + esc(i.id) + '">Ver</button></td></tr>').join('') + '</tbody></table></div>'
+        ? '<div class="tabla-scroll"><table class="tabla tabla-fichas"><thead><tr><th scope="col">Cuándo</th><th scope="col">Producto</th><th scope="col">Lote</th><th scope="col">Códigos</th><th scope="col" class="num">Cantidad</th><th scope="col"><span class="sr">Ver</span></th></tr></thead><tbody>' +
+          impresiones.map((i) => '<tr><td data-t="Cuándo">' + esc(cuandoTexto(i.cuando)) + '</td><th scope="row">' + esc(i.nombre) + '</th><td data-t="Lote"><b class="codigo">' + esc(i.lote) + '</b></td>' +
+            '<td class="codigo" data-t="Códigos">' + esc(i.desde) + (i.cantidad > 1 ? ' a ' + esc(i.hasta) : '') + '</td><td class="num" data-t="Cantidad">' + i.cantidad + '</td>' +
+            '<td><button type="button" class="btn btn-sec btn-chico" data-ver="' + esc(i.id) + '">Ver<span class="sr"> ' + esc(i.nombre + ' ' + i.lote) + '</span></button></td></tr>').join('') + '</tbody></table></div>'
         : '<p class="sutil">Todavía no se imprimió ninguno.</p>') + '</section>';
 
     const elegidos = () => [...cuerpo.querySelectorAll('[data-codigo]:checked')].map((x) => lista.find((c) => c.codigo === x.dataset.codigo));
@@ -336,16 +333,16 @@ export async function render({ app, main, params, sigueVigente }) {
         '. Cada producto lleva su propio número, así que puede haber dos lotes con el mismo nombre.</p></div>' : '';
     }
 
-    cuerpo.innerHTML = '<p class="sutil">No hace falta llenar esto: las dos letras se eligen la primera vez que imprimís cada producto (van en el lote y en el código) y el número de lote sube solo. Acá se pueden ver y corregir. ' +
-        'El nombre del sticker se puede acortar para que salga más grande.</p>' +
+    cuerpo.innerHTML = '<p class="ayuda-paso">No hace falta llenar esto: las letras se eligen la primera vez que imprimís cada producto y el número sube solo. Acá se pueden ver y corregir. ' +
+        'Si acortás el nombre, sale más grande en el sticker.</p>' +
       '<div class="buscador st-filtro">' + ico('buscar') + '<input type="search" id="lo-buscar" placeholder="Nombre o código" aria-label="Buscar producto" autocomplete="off" /></div>' +
       '<div id="lo-repetidas">' + htmlRepetidas() + '</div>' +
-      '<div class="tabla-scroll"><table class="tabla tabla-ajustes tabla-lotes"><thead><tr><th scope="col">Producto</th><th scope="col">Letras</th><th scope="col">Último número</th><th scope="col">Próximo lote</th><th scope="col">Nombre en el sticker</th></tr></thead><tbody>' +
+      '<div class="tabla-scroll"><table class="tabla tabla-ajustes tabla-lotes tabla-fichas"><thead><tr><th scope="col">Producto</th><th scope="col">Letras</th><th scope="col">Último número</th><th scope="col">Próximo lote</th><th scope="col">Nombre en el sticker</th></tr></thead><tbody>' +
       productos.map((p) => '<tr data-id="' + esc(p.id) + '" data-buscar="' + esc(normalizar((p.codigo || '') + nombreCompleto(p))) + '"><th scope="row">' + nombreProducto(p) + '</th>' +
-        '<td><input type="text" class="corto" data-campo="letra" maxlength="2" autocomplete="off" autocapitalize="characters" aria-label="Letras" value="' + esc(valor(p, 'letra')) + '" /></td>' +
-        '<td><input type="text" class="corto" data-campo="ultimo" maxlength="5" inputmode="numeric" autocomplete="off" aria-label="Último número" value="' + esc(valor(p, 'ultimo')) + '" /></td>' +
-        '<td data-proximo>' + htmlProximo(p) + '</td>' +
-        '<td><input type="text" data-campo="corto" maxlength="40" autocomplete="off" aria-label="Nombre en el sticker" placeholder="' + esc(nombreCompleto(p)) + '" value="' + esc(valor(p, 'corto')) + '" /></td></tr>').join('') +
+        '<td data-t="Letras"><input type="text" class="corto" data-campo="letra" maxlength="2" autocomplete="off" autocapitalize="characters" aria-label="Letras" value="' + esc(valor(p, 'letra')) + '" /></td>' +
+        '<td data-t="Último número"><input type="text" class="corto" data-campo="ultimo" maxlength="5" inputmode="numeric" autocomplete="off" aria-label="Último número" value="' + esc(valor(p, 'ultimo')) + '" /></td>' +
+        '<td data-proximo data-t="Próximo lote">' + htmlProximo(p) + '</td>' +
+        '<td data-t="En el sticker"><input type="text" data-campo="corto" maxlength="40" autocomplete="off" aria-label="Nombre en el sticker" placeholder="' + esc(nombreCompleto(p)) + '" value="' + esc(valor(p, 'corto')) + '" /></td></tr>').join('') +
       '</tbody></table></div>' +
       '<div class="pie-fijo" id="lo-pie" hidden><div class="pie-in"><div class="pie-texto">Hay cambios sin guardar</div>' +
         '<button type="button" class="btn btn-primario" id="lo-guardar">' + ico('ok') + 'Guardar cambios</button></div></div>';

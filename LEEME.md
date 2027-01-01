@@ -8,7 +8,7 @@ Link: https://juanlagorio.github.io/Cargas-QR/
 
 El programa actual ([Cargas](https://juanlagorio.github.io/Cargas-predictivas/)) **sigue siendo el oficial** y este no lo toca:
 
-- Es otro repositorio, con otro link y otro ícono (barra oscura con la etiqueta "A prueba").
+- Es otro repositorio, con otro link, otro ícono y otro diseño (arriba dice "A prueba").
 - Usa el mismo proyecto de Firebase, pero **solo escribe en colecciones que empiezan con `qr_`**. Las del programa actual se leen desde un único archivo, `js/viejo.js`, que no tiene ninguna forma de escribir.
 - Tiene su propia sesión y sus propios datos sin conexión: entrar o salir de uno no afecta al otro.
 
@@ -24,7 +24,7 @@ Las pruebas de `tests/aislamiento.test.js` controlan esas reglas.
 | 4 | Llegada con lector y hoja de control (Mobility a mano) | **Lista** (falta probarla con el lector y la tablet de verdad) |
 | 5 | Robot de Mobility | **Lista** (falta instalarlo en la PC de administración) |
 | 6 | Panel y búsqueda por código y por lote | **Lista** |
-| 7 | Ver lo que volvió y lo que hay en planta al programar | Falta |
+| 7 | Ver lo que volvió y lo que hay en planta al programar | **Lista** |
 
 Lo vendido sin factura se trae solo de Registro de Ventas. Lo facturado en Mobility lo trae el robot; mientras no esté instalado, se pega desde Excel o se anota a mano.
 
@@ -32,19 +32,22 @@ Lo vendido sin factura se trae solo de Registro de Ventas. Lo facturado en Mobil
 
 1. **Reglas de Firebase:** agregar el bloque de [`reglas-firestore.txt`](reglas-firestore.txt), sin tocar las que ya están.
 2. **Entrar** con la misma cuenta que en el programa actual.
-3. **Traer los datos:** Ajustes → *Datos del programa actual* → *Ver qué hay para traer* → *Traer los datos*. Copia productos, repartos y planillas cerradas. Se puede repetir: solo agrega lo que falta, salvo que se marque la opción de reemplazar.
+3. **Traer los datos:** Ajustes → *Datos* → *Datos del programa actual* → *Ver qué hay para traer* → *Traer los datos*. Copia productos, repartos y planillas cerradas. Se puede repetir: solo agrega lo que falta, salvo que se marque la opción de reemplazar.
 
 Sin hacer nada de esto también se puede probar: en la pantalla de ingreso, **Probar con datos de ejemplo** (quedan solo en ese equipo).
 
 ## Uso
 
-- **Programar** (arriba, en Hoy): abre el próximo día de reparto con la carga sugerida. Se ajusta, se completan camión, vendedor y acompañante, y se toca **Confirmar la carga**: queda la lista, pero el camión todavía no salió.
+- **Repartos** es la pantalla de inicio. Arriba se elige el día: hoy, el próximo día de reparto u otra fecha. Cada camión muestra por dónde va (lista, salida, vuelta, control) y el botón azul es siempre lo que toca hacer.
+- **Armar la carga**: se abre con la carga sugerida. Se ajusta, se completan camión, vendedor y acompañante (en *Datos del reparto*), y se toca **Confirmar la carga**: queda la lista, pero el camión todavía no salió. Tocando el número sugerido se ve por qué es ese.
+- **Volvió** y **En planta**, al lado de lo sugerido: cuánto volvió en los camiones la última vez que salieron y cuántos bidones con sticker hay en planta. Abajo del nombre dice qué usar primero, para que no quede producto viejo. También sale en la hoja impresa y al cargar con QR. La cantidad sugerida no cambia por esto.
 - **Imprimir**: la hoja de carga en A4, con un QR arriba. El QR dice, por ejemplo, `CARGA20261229R1`: la fecha y el reparto.
-- **Abrir una hoja con su QR**: abre esa carga leyendo el QR con el lector o escribiendo el código. En Hoy también se puede leer la hoja directamente.
+- **Abrir una hoja**: abre esa carga leyendo el QR con el lector o escribiendo el código. En Repartos también se puede leer la hoja directamente, sin tocar nada.
+- **Pantalla oscura y letra más grande:** Ajustes → *Este equipo*. Vale solo para ese equipo.
 
 ## Cargar con QR
 
-En Hoy, **Cargar con QR** en el reparto (o leer el QR de la hoja). Se leen **todos** los bidones del camión, también los que quedaron de ayer.
+En Repartos, **Cargar con QR** en el camión (o leer el QR de la hoja). Se leen **todos** los bidones del camión, también los que quedaron de ayer.
 
 - **Con qué se lee:** el lector (como un teclado: no hay que tocar ningún campo), **Usar la cámara** o **Escribir código** (se pueden saltear los ceros: *hi 123*).
 - **Verde:** se contó. **Amarillo:** ya estaba leído, no se cuenta dos veces. **Rojo:** no se cargó (no existe, anulado, figura vendido, está en otro camión). Los dos últimos se pueden cargar igual y queda anotado.
@@ -56,7 +59,7 @@ En Hoy, **Cargar con QR** en el reparto (o leer el QR de la hoja). Se leen **tod
 
 ## Cuando vuelve el camión
 
-En Hoy, **Vuelta**, y se elige el camión en la lista de los que están en la calle (o se lee el QR de la hoja). Se lee igual que en la carga: lector, cámara o escribiendo el código, también sin señal.
+En Repartos, **Volvió un camión**, y se elige el camión en la lista de los que están en la calle (o se lee el QR de la hoja). Se lee igual que en la carga: lector, cámara o escribiendo el código, también sin señal.
 
 - **Se leen todos los bidones que volvieron.** Papel, paños y bolsas se cuentan a mano ahí mismo.
 - **Lo que salió y no se leyó queda como vendido** al tocar **Cerrar vuelta**. Lo que se leyó queda en planta.
@@ -80,9 +83,11 @@ Después de la vuelta se abre el paso **Control**. Compara lo que **se fue** (sa
 
 ## Panel y búsqueda
 
-**Por día y camión** (arriba en el Panel): a qué hora salió y volvió cada camión, cuánto cargó y cuánto volvió, la diferencia con las ventas y las alertas. Las alertas son bidones que figuraban vendidos o en otro camión y se cargaron igual, los que volvieron sin haber salido, códigos sin confirmar, camiones que nunca volvieron y problemas con Mobility. Abajo de la tabla dice cuál es cada una.
+El Panel tiene tres partes: **El día**, **Imprimir** (todas las hojas juntas) y **Números** (lo vendido, lo que volvió, las diferencias y lo que más sale).
 
-**Buscar un bidón o un lote:** en el Panel se escribe el código (HI000123) o el lote (HI12), o se toca **Leer un sticker** para usar el lector o la cámara.
+**El día:** a qué hora salió y volvió cada camión, cuánto cargó y cuánto volvió, la diferencia con las ventas y las alertas. Las alertas son bidones que figuraban vendidos o en otro camión y se cargaron igual, los que volvieron sin haber salido, códigos sin confirmar, camiones que nunca volvieron y problemas con Mobility. Abajo de la tabla dice cuál es cada una.
+
+**Buscar un bidón o un lote:** en *El día* se escribe el código (HI000123) o el lote (HI12), o se toca **Leer un sticker** para usar el lector o la cámara.
 
 - **Un bidón:** dónde está ahora y su historia completa, desde que se imprimió el sticker.
 - **Un lote:** cuántos hay en planta, en qué camión, vendidos (qué día y en qué reparto) y anulados, con los códigos de cada grupo.
@@ -101,7 +106,7 @@ Se eligió la PC y no Firebase Cloud Functions porque Functions pide el plan pag
 2. Abrir la carpeta `robot` y hacer doble clic en **Instalar robot**. Si falta Node.js, lo baja; después hay que abrirlo de nuevo.
 3. Escribir la cuenta de Cargas QR y el usuario de Mobility. Prueba las dos antes de guardar.
 
-En Ajustes → *Robot de Mobility* tiene que decir **Andando**. Se prende solo al iniciar sesión en Windows. Si cambia una clave, o para actualizarlo, se vuelve a hacer lo mismo.
+En Ajustes → *Repartos*, abajo, *Robot de Mobility* tiene que decir **Andando**. Se prende solo al iniciar sesión en Windows. Si cambia una clave, o para actualizarlo, se vuelve a hacer lo mismo.
 
 **Claves:** quedan solo en esa PC, cifradas por Windows, en `%LOCALAPPDATA%\CargasQR-robot`. Nunca van al código ni a GitHub. En esa carpeta está también `robot.log`, con lo que fue haciendo. Conviene que Mobility tenga un usuario aparte para el robot, solo de consulta.
 
@@ -172,6 +177,9 @@ npm start       # servidor local en http://127.0.0.1:8766
 | `js/sticker.js` y `js/pdf.js` | dibujo del sticker y PDF |
 | `js/carga.js` | qué pasa con cada lectura y cómo se cuenta (sin guardar nada) |
 | `js/vuelta.js` | lo mismo para la vuelta: qué volvió, qué quedó vendido y cómo se corrige lo que llega tarde |
+| `js/planta.js` | qué volvió la última vez, qué hay en planta y qué usar primero |
+| `css/app.css` y `css/hojas.css` | las pantallas y las hojas impresas, separadas: cambiar las pantallas no toca lo que se imprime |
+| `fuentes/` | letras [Atkinson Hyperlegible Next y Mono](https://www.brailleinstitute.org/freefont/) (pantallas), Archivo y Figtree (hojas). Licencia OFL |
 | `js/views/salida.js` y `js/views/vuelta.js` | pantallas de carga y de vuelta con QR |
 | `js/views/lectura.js` | lo que comparten esas dos pantallas |
 | `js/mobility.js` | qué suma y qué resta de Mobility (lo usan la página y el robot) |

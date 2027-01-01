@@ -64,16 +64,49 @@ export function miniatura(p) {
   const img = p.foto
     ? '<img src="' + esc(p.foto) + '" alt="" loading="lazy" onerror="this.remove()" />'
     : '';
-  return '<span class="mini" data-cat="' + esc(p.cat) + '"><span class="mini-ini">' + inicial + '</span>' + img + '</span>';
+  return '<span class="mini" aria-hidden="true" data-cat="' + esc(p.cat) + '"><span class="mini-ini">' + inicial + '</span>' + img + '</span>';
 }
 
 export function nombreProducto(p) {
-  return (p.codigo ? '<span class="cod">' + esc(p.codigo) + '</span> ' : '') + esc(p.nombre) + (p.medida ? ' <span class="medida">' + esc(p.medida) + '</span>' : '');
+  return '<span class="np">' + (p.codigo ? '<span class="cod">' + esc(p.codigo) + '</span> ' : '') +
+    '<span>' + esc(p.nombre) + (p.medida ? ' <span class="medida">' + esc(p.medida) + '</span>' : '') + '</span></span>';
 }
 
 export function nombreCategoria(id) {
   const c = CATEGORIAS.find((x) => x.id === id);
   return c ? c.nombre : id;
+}
+
+// ── Este equipo: pantalla clara u oscura y tamaño de letra ────────────────
+function recordar(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* sin almacenamiento */ } }
+export const temaActual = () => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+export function ponerTema(tema) {
+  if (tema === 'dark') document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme;
+  recordar('donasol_qr_tema', tema);
+  pintarTema();
+}
+// El color de la barra del sistema y el botón del menú
+export function pintarTema() {
+  const oscuro = temaActual() === 'dark';
+  document.querySelector('meta[name="theme-color"]').content = oscuro ? '#161F30' : '#FFFFFF';
+  const b = document.getElementById('btn-tema');
+  if (b) b.innerHTML = ico(oscuro ? 'hoy' : 'luna') + '<span>' + (oscuro ? 'Pantalla clara' : 'Pantalla oscura') + '</span>';
+}
+export const LETRAS = [['1', 'Normal'], ['1.125', 'Grande'], ['1.25', 'Muy grande']];
+export function letraActual() {
+  let v = null;
+  try { v = localStorage.getItem('donasol_qr_letra'); } catch (e) { /* nada */ }
+  return LETRAS.some(([x]) => x === v) ? v : '1';
+}
+export function ponerLetra(v) {
+  document.documentElement.style.fontSize = v === '1' ? '' : v * 100 + '%';
+  recordar('donasol_qr_letra', v);
+}
+
+// Pestañas de una pantalla: [id, texto, enlace]
+export function pestanas(lista, activa, nombre) {
+  return '<nav class="pestanas" aria-label="' + esc(nombre) + '">' + lista.map(([id, texto, href]) =>
+    '<a href="' + href + '" data-pestana="' + id + '"' + (id === activa ? ' class="activo" aria-current="page"' : '') + '>' + texto + '</a>').join('') + '</nav>';
 }
 
 // ── Diálogo (en lugar de alert/confirm del navegador) ──────────────────────
@@ -82,7 +115,7 @@ export function dialogo({ titulo, html, botones = [{ texto: 'Cerrar', valor: nul
   d.className = 'dialogo ' + ancho;
   d.innerHTML =
     '<form method="dialog" class="dialogo-in">' +
-      '<div class="dialogo-cab"><h2>' + esc(titulo) + '</h2>' +
+      '<div class="dialogo-cab"><h2 id="dialogo-titulo">' + esc(titulo) + '</h2>' +
         '<button value="" class="btn-icono" aria-label="Cerrar">' + ico('cerrar') + '</button></div>' +
       '<div class="dialogo-cuerpo">' + html + '</div>' +
       '<div class="dialogo-pie">' +

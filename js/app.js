@@ -5,7 +5,8 @@ import { hoyISO, sumarDias, rangosFaltantes, unirRangos, plural, jornadaId } fro
 import { rangoAnioAnterior } from './predict.js';
 import { leerVentas } from './ventas.js';
 import { leerProgramaActual, juntarConfig } from './viejo.js';
-import { ico, toast } from './ui.js';
+import { loQueVolvio, resumenPlanta } from './planta.js';
+import { ico, toast, temaActual, ponerTema, pintarTema } from './ui.js';
 import * as vistaHoy from './views/hoy.js';
 import * as vistaJornada from './views/jornada.js';
 import * as vistaPanel from './views/panel.js';
@@ -175,13 +176,21 @@ export const app = {
 
   // Los códigos en planta y en camiones, siempre a mano para que el lector conteste al
   // instante. Se piden una sola vez por apertura del programa.
-  codigosVivos() {
-    guardarLocal(CLAVE_LECTOR, '1'); // en este equipo se cargan camiones: la próxima vez se piden de entrada
+  codigosVivos({ deLector = true } = {}) {
+    if (deLector) guardarLocal(CLAVE_LECTOR, '1'); // en este equipo se cargan camiones: la próxima vez se piden de entrada
     if (!this.promesaCodigos) {
       this.promesaCodigos = this.store.stickers.abrirCodigos();
       this.promesaCodigos.catch(() => { this.promesaCodigos = null; });
     }
     return this.promesaCodigos;
+  },
+
+  // Para programar: lo que volvió el último día de reparto y lo que hay en planta. Lo
+  // primero sale de las planillas; lo segundo, de los códigos, que pueden tardar un poco.
+  volvio(fecha) { return loQueVolvio(this.jornadas(sumarDias(fecha, -7), fecha), fecha, hoyISO()); },
+  async planta(fecha) {
+    const codigos = await this.codigosVivos({ deLector: false }).catch(() => null);
+    return resumenPlanta(this.volvio(fecha), codigos && codigos.enPlanta());
   },
 
   // En esta carga se leyó o se cerró algo desde este equipo: cuando haya internet y ya no
@@ -289,19 +298,19 @@ window.addEventListener('offline', pintarGuardado);
 
 // ── Rutas ──────────────────────────────────────────────────────────────────
 const RUTAS = [
-  { re: /^#?\/?$/, nav: 'hoy', vista: vistaHoy, params: () => ({}) },
-  { re: /^#\/hoy\/(\d{4}-\d{2}-\d{2})$/, nav: 'hoy', vista: vistaHoy, params: (m) => ({ fecha: m[1] }) },
-  { re: /^#\/j\/(\d{4}-\d{2}-\d{2})\/([^/?]+)(?:\?paso=(\w+))?$/, nav: 'hoy', vista: vistaJornada,
+  { re: /^#?\/?$/, nav: 'hoy', titulo: 'Repartos', vista: vistaHoy, params: () => ({}) },
+  { re: /^#\/hoy\/(\d{4}-\d{2}-\d{2})$/, nav: 'hoy', titulo: 'Repartos', vista: vistaHoy, params: (m) => ({ fecha: m[1] }) },
+  { re: /^#\/j\/(\d{4}-\d{2}-\d{2})\/([^/?]+)(?:\?paso=(\w+))?$/, nav: 'hoy', titulo: 'Planilla', vista: vistaJornada,
     params: (m) => ({ fecha: m[1], repartoId: decodeURIComponent(m[2]), paso: m[3] }) },
-  { re: /^#\/salida\/(\d{4}-\d{2}-\d{2})\/([^/?]+)$/, nav: 'hoy', vista: vistaSalida,
+  { re: /^#\/salida\/(\d{4}-\d{2}-\d{2})\/([^/?]+)$/, nav: 'hoy', pantalla: 'salida', titulo: 'Cargar', vista: vistaSalida,
     params: (m) => ({ fecha: m[1], repartoId: decodeURIComponent(m[2]) }) },
-  { re: /^#\/vuelta\/(\d{4}-\d{2}-\d{2})\/([^/?]+)$/, nav: 'hoy', vista: vistaVuelta,
+  { re: /^#\/vuelta\/(\d{4}-\d{2}-\d{2})\/([^/?]+)$/, nav: 'hoy', pantalla: 'vuelta', titulo: 'Vuelta', vista: vistaVuelta,
     params: (m) => ({ fecha: m[1], repartoId: decodeURIComponent(m[2]) }) },
-  { re: /^#\/stickers(?:\/(impresos|lotes|medida))?$/, nav: 'stickers', vista: vistaStickers, params: (m) => ({ pestana: m[1] }) },
-  { re: /^#\/panel$/, nav: 'panel', vista: vistaPanel, params: () => ({}) },
-  { re: /^#\/buscar(?:\/([A-Za-z]{2}\d{1,6}))?$/, nav: 'panel', vista: vistaBuscar, params: (m) => ({ q: m[1] }) },
-  { re: /^#\/historial$/, nav: 'historial', vista: vistaHistorial, params: () => ({}) },
-  { re: /^#\/ajustes$/, nav: 'ajustes', vista: vistaAjustes, params: () => ({}) }
+  { re: /^#\/stickers(?:\/(impresos|lotes|medida))?$/, nav: 'stickers', titulo: 'Stickers', vista: vistaStickers, params: (m) => ({ pestana: m[1] }) },
+  { re: /^#\/panel(?:\/(imprimir|numeros))?$/, nav: 'panel', titulo: 'Panel', vista: vistaPanel, params: (m) => ({ pestana: m[1] }) },
+  { re: /^#\/buscar(?:\/([A-Za-z]{2}\d{1,6}))?$/, nav: 'panel', titulo: 'Buscar', vista: vistaBuscar, params: (m) => ({ q: m[1] }) },
+  { re: /^#\/historial$/, nav: 'historial', titulo: 'Historial', vista: vistaHistorial, params: () => ({}) },
+  { re: /^#\/ajustes(?:\/(productos|sugerencia|datos|equipo))?$/, nav: 'ajustes', titulo: 'Ajustes', vista: vistaAjustes, params: (m) => ({ pestana: m[1] }) }
 ];
 
 let limpiarVista = null;
@@ -314,7 +323,14 @@ async function navegar() {
   if (limpiarVista) { try { limpiarVista(); } catch (e) { /* nada */ } limpiarVista = null; }
   app.enPantalla = null;
   if (app.porRevisar.size) setTimeout(() => app.resolverEscaneos(), 3000);
-  document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('activo', a.dataset.ruta === ruta.nav));
+  document.querySelectorAll('#nav a').forEach((a) => {
+    const si = a.dataset.ruta === ruta.nav;
+    a.classList.toggle('activo', si);
+    if (si) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  document.body.dataset.pantalla = ruta.pantalla || ruta.nav;
+  document.title = ruta.titulo + ' · Cargas QR';
+  window.scrollTo({ top: 0 });
   const main = $('main');
   const gen = ++generacion;
   main.classList.add('recargando');
@@ -328,6 +344,8 @@ async function navegar() {
       (e && e.message ? e.message.replace(/</g, '&lt;') : '') + '</p></div>';
   }
   main.classList.remove('recargando');
+  // Lo que tenía el foco ya no está: que el teclado y el lector de pantalla sigan desde acá.
+  if (gen === generacion && (!document.activeElement || document.activeElement === document.body)) main.focus({ preventScroll: true });
 }
 
 // ── Inicio ─────────────────────────────────────────────────────────────────
@@ -394,6 +412,17 @@ function mostrarIngreso(errorCarga) {
 function prepararIngreso() {
   $('btn-prueba').onclick = () => app.entrarPrueba();
   $('btn-salir-prueba').onclick = () => app.salir();
+  $('btn-tema').onclick = () => ponerTema(temaActual() === 'dark' ? 'light' : 'dark');
+  pintarTema();
+  // Es un salto dentro de la pantalla, no un cambio de pantalla: no toca la dirección.
+  $('saltar').addEventListener('click', (e) => { e.preventDefault(); $('main').focus(); $('main').scrollIntoView(); });
+  $('btn-ver-clave').onclick = (e) => {
+    const ver = $('ingreso-clave').type === 'password';
+    $('ingreso-clave').type = ver ? 'text' : 'password';
+    e.currentTarget.textContent = ver ? 'Ocultar' : 'Mostrar';
+    e.currentTarget.setAttribute('aria-pressed', String(ver));
+    e.currentTarget.setAttribute('aria-label', (ver ? 'Ocultar' : 'Mostrar') + ' la contraseña');
+  };
   $('form-ingreso').addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = $('btn-ingresar');

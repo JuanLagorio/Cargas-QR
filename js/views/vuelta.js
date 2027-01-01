@@ -112,7 +112,7 @@ export async function render({ app, main, params, sigueVigente }) {
         const n = (contarVuelta(movs)[c.productoId] || 0) + aManoVuelta(it(c.productoId));
         const salieron = cargado(it(c.productoId));
         mostrar({
-          tono: 'ok', codigo, nombre: c.nombre, cuenta: n + ' de ' + salieron,
+          tono: 'ok', codigo, producto: app.producto(c.productoId), nombre: c.nombre, cuenta: n + ' de ' + salieron,
           detalle: anomalia ? 'Agregado igual: queda anotado en la hoja de control.' : n > salieron ? 'Volvieron más de los que salieron.' : ''
         });
       }
@@ -133,7 +133,7 @@ export async function render({ app, main, params, sigueVigente }) {
       return;
     }
     const a = { codigo, tipo: r.tipo, nombre: c && c.nombre, tono: 'alerta', titulo: '', detalle: '' };
-    if (hoja) { a.titulo = 'Esa hoja es de otra carga'; a.detalle = quien(app, jornadaId(hoja.fecha, hoja.repartoId)) + '. Para cambiar, volvé a Hoy.'; }
+    if (hoja) { a.titulo = 'Esa hoja es de otra carga'; a.detalle = quien(app, jornadaId(hoja.fecha, hoja.repartoId)) + '. Para cambiar, volvé a Repartos.'; }
     else if (r.tipo === 'ajeno') { a.titulo = 'No es un sticker de bidón'; a.detalle = 'Se leyó: ' + String(texto).slice(0, 40); }
     else if (r.tipo === 'otro-modo') { a.titulo = prueba ? 'Es un sticker de verdad' : 'Es un sticker de prueba'; a.detalle = 'No se cuenta ' + (prueba ? 'en el modo prueba.' : 'en las cargas de verdad.'); }
     else if (r.tipo === 'no-existe') { a.titulo = 'Ese código no existe'; a.detalle = 'No se contó.'; }
@@ -207,6 +207,7 @@ export async function render({ app, main, params, sigueVigente }) {
       (cerrada() ? '' : '<button type="button" class="btn btn-sec btn-chico" data-sacar="' + esc(m.codigo) + '">Sacar</button>') + '</li>').join('') + '</ul>';
 
     const suma = productos.reduce((a, p) => a + aLaVista(p.id), 0);
+    L.avance(suma, salio() ? totalCargado() : 0, 'Volvieron ' + fmt(suma) + ' de ' + fmt(totalCargado()));
     $('#sa-pie').innerHTML = '<div class="pie-texto"><span>' + (suma === 1 ? 'Volvió' : 'Volvieron') + ' <b>' + fmt(suma) + '</b> de ' + fmt(totalCargado()) + '</span>' + pildoraEnvio(prueba, pendientes) + '</div><div class="pie-botones">' +
       (!salio() ? '<a class="btn btn-sec" href="#/hoy/' + fecha + '">Volver</a>'
         : cerrada() ? '<button type="button" class="btn btn-sec" id="sa-reabrir">' + ico('editar') + 'Corregir la vuelta</button>' +

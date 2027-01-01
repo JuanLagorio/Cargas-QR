@@ -140,3 +140,17 @@ test('cada planilla entra en una hoja: si es más larga, se achica lo justo', ()
   assert.ok(escalaParaUnaHoja(2000, 1000) * 2000 <= 970); // con muchos productos, igual entra
   assert.equal(escalaParaUnaHoja(0, 1000), 1);
 });
+
+test('hoja de carga: lo que volvió va en su columna, solo si hay algo para usar primero', async () => {
+  const j = jornada(HOY, { a: { salida: 10 }, b: { salida: 4 } }, { lista: 1 });
+  const con = (primero) => ({ ...appCon([j]), planta: async () => ({ de: (pid) => ({ primero: primero[pid] || 0 }) }) });
+  const html = htmlHojas([await datosHoja(con({ a: 3 }), HOY, 'r1', 'carga')]);
+  assert.match(html, /<th class="c-vol">Volvieron<\/th>/);
+  assert.match(html, /<td class="c-vol">3<\/td><td class="c-carga">10<\/td>/);
+  assert.match(html, /<td class="c-vol"><\/td><td class="c-carga">4<\/td>/); // sin "0"
+  assert.match(html, /Cargar eso primero/);
+  assert.doesNotMatch(htmlHojas([await datosHoja(con({}), HOY, 'r1', 'carga')]), /Volvieron/);
+  // el camión ya salió: no hay nada que elegir
+  const fuera = { ...con({ a: 3 }), cache: new Map([[j.id, { ...j, pasos: { salida: 1 } }]]) };
+  assert.doesNotMatch(htmlHojas([await datosHoja(fuera, HOY, 'r1', 'carga')]), /Volvieron/);
+});

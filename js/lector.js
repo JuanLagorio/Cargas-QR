@@ -2,6 +2,14 @@
 
 const COMPLETO = /^\s*([A-Z]{2}\d{6}|CARGA\d{8}[A-Z0-9]+)\s*$/i;
 
+// Quien maneja el programa con el teclado (Tab) no pierde el lugar donde está parado: el
+// lector anda igual, porque su primera letra trae el foco.
+let conTeclado = false;
+if (typeof document !== 'undefined') {
+  document.addEventListener('keydown', (e) => { if (e.key === 'Tab' && !(e.target.matches && e.target.matches('.campo-lector'))) conTeclado = true; }, true);
+  document.addEventListener('pointerdown', () => { conTeclado = false; }, true);
+}
+
 // Un campo invisible que siempre tiene el foco: lo que "escribe" el lector cae ahí, sin
 // que aparezca el teclado de la tablet. Devuelve la función para apagarlo.
 export function escucharLector(alLeer) {
@@ -20,7 +28,7 @@ export function escucharLector(alLeer) {
   const hayDialogo = () => !!document.querySelector('dialog[open]');
   const seEscribe = (el) => el && el !== inp && el.matches &&
     el.matches('input:not([type=checkbox]):not([type=radio]):not([type=button]), textarea, select');
-  const enfocar = () => { if (!hayDialogo() && !seEscribe(document.activeElement)) inp.focus({ preventScroll: true }); };
+  const enfocar = () => { if (!conTeclado && !hayDialogo() && !seEscribe(document.activeElement)) inp.focus({ preventScroll: true }); };
   const enfocarLuego = () => setTimeout(enfocar, 0);
 
   let espera;

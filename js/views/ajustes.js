@@ -5,7 +5,7 @@ import { leerHistorialCSV, aCSV } from '../importar.js';
 import { generarDemo } from '../demo.js';
 import { prepararTraida } from '../viejo.js';
 import { vendedorDe, robotAnda } from '../mobility.js';
-import { ico, toast, confirmar, descargar, dialogo, miniatura } from '../ui.js';
+import { ico, toast, confirmar, descargar, miniatura, temaActual, ponerTema, LETRAS, letraActual, ponerLetra } from '../ui.js';
 
 const PLANTILLA = 'fecha,reparto,producto,salida,recarga,vuelta,facturado\n' +
   '06/10/2026,Reparto 1,Limpiador Multiuso 5L,12,2,3,11\n' +
@@ -33,9 +33,11 @@ function achicarFoto(archivo) {
   });
 }
 
-const temaActual = () => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
+const PESTANAS = [['repartos', 'Repartos'], ['productos', 'Productos'], ['sugerencia', 'Sugerencia'], ['datos', 'Datos'], ['equipo', 'Este equipo']];
 
-export async function render({ app, main }) {
+export async function render({ app, main, params }) {
+  let pestana = params.pestana || 'repartos';
+  let busqueda = '';
   let cfg = structuredClone(app.config);
   let sucio = false;
   let importacion = null;
@@ -52,24 +54,25 @@ export async function render({ app, main }) {
       '</div>').join('');
   }
 
+  const seVe = (p) => !busqueda || normalizar((p.codigo || '') + p.nombre + (p.medida || '')).includes(busqueda);
   function htmlProductos() {
     const sinFoto = cfg.productos.filter((p) => !p.foto).length;
     return (sinFoto ? '<p class="aviso">' + ico('info') + '<span><b>' + plural(sinFoto, 'producto no tiene', 'productos no tienen') + ' foto.</b> ' +
         'Tocá el cuadradito de la foto para sacarle una con la tablet o elegir una imagen.</span></p>' : '') +
-      '<div class="tabla-scroll"><table class="tabla tabla-ajustes"><thead><tr><th scope="col">Foto</th><th scope="col">Activo</th><th scope="col">Sticker</th><th scope="col">Código</th><th scope="col">Nombre</th><th scope="col">Medida</th><th scope="col">Categoría</th></tr></thead><tbody>' +
+      '<div class="tabla-scroll"><table class="tabla tabla-ajustes tabla-fichas"><thead><tr><th scope="col">Foto</th><th scope="col">Activo</th><th scope="col">Sticker</th><th scope="col">Código</th><th scope="col">Nombre</th><th scope="col">Medida</th><th scope="col">Categoría</th></tr></thead><tbody>' +
       cfg.productos.map((p, i) =>
-        '<tr data-prod="' + i + '">' +
-          '<td><label class="foto-editar' + (p.foto ? '' : ' sin-foto') + '" title="' + (p.foto ? 'Cambiar la foto' : 'Ponerle foto') + '">' +
+        '<tr data-prod="' + i + '"' + (seVe(p) ? '' : ' hidden') + '>' +
+          '<td data-t="Foto"><label class="foto-editar' + (p.foto ? '' : ' sin-foto') + '" title="' + (p.foto ? 'Cambiar la foto' : 'Ponerle foto') + '">' +
             miniatura(p) + (p.foto ? '' : '<span class="foto-mas">' + ico('mas') + '</span>') +
-            '<input type="file" accept="image/*" capture="environment" data-foto="' + i + '" hidden />' +
+            '<input type="file" accept="image/*" capture="environment" data-foto="' + i + '" class="sr" aria-label="' + (p.foto ? 'Cambiar la foto de ' : 'Ponerle foto a ') + esc(p.nombre) + '" />' +
           '</label>' +
           (p.foto ? '<button type="button" class="btn-link chico" data-quitar-foto="' + i + '">Quitar</button>' : '') + '</td>' +
-          '<td><input type="checkbox" data-campo="activo"' + (p.activo !== false ? ' checked' : '') + ' aria-label="Activo" /></td>' +
-          '<td><input type="checkbox" data-campo="sticker"' + (llevaSticker(p) ? ' checked' : '') + ' aria-label="Lleva sticker" /></td>' +
-          '<td class="num sutil">' + esc(p.codigo || '') + '</td>' +
-          '<td><input type="text" data-campo="nombre" value="' + esc(p.nombre) + '" aria-label="Nombre" /></td>' +
-          '<td><input type="text" data-campo="medida" value="' + esc(p.medida || '') + '" class="corto" aria-label="Medida" /></td>' +
-          '<td><select data-campo="cat" aria-label="Categoría">' + catOpts(p.cat) + '</select></td>' +
+          '<td data-t="Activo"><input type="checkbox" data-campo="activo"' + (p.activo !== false ? ' checked' : '') + ' aria-label="Activo: ' + esc(p.nombre) + '" /></td>' +
+          '<td data-t="Sticker"><input type="checkbox" data-campo="sticker"' + (llevaSticker(p) ? ' checked' : '') + ' aria-label="Lleva sticker: ' + esc(p.nombre) + '" /></td>' +
+          '<td class="num sutil" data-t="Código">' + esc(p.codigo || '') + '</td>' +
+          '<td data-t="Nombre"><input type="text" data-campo="nombre" value="' + esc(p.nombre) + '" aria-label="Nombre" /></td>' +
+          '<td data-t="Medida"><input type="text" data-campo="medida" value="' + esc(p.medida || '') + '" class="corto" aria-label="Medida" /></td>' +
+          '<td data-t="Categoría"><select data-campo="cat" aria-label="Categoría">' + catOpts(p.cat) + '</select></td>' +
         '</tr>').join('') +
       '</tbody></table></div>';
   }
@@ -126,14 +129,26 @@ export async function render({ app, main }) {
   main.innerHTML = '<div class="vista ajustes"></div>';
   const raiz = main.firstElementChild;
 
+  // Todas las pestañas están armadas y se ve una: cambiar de pestaña no pierde lo escrito.
+  let textoBuscado = '';
+  const abre = (id) => '<div data-seccion="' + id + '"' + (id === pestana ? '' : ' hidden') + '>';
+  const pasa = (id) => '</div>' + abre(id);
+  function irA(id) {
+    pestana = id;
+    history.replaceState(null, '', '#/ajustes' + (id === 'repartos' ? '' : '/' + id));
+    raiz.querySelectorAll('[data-seccion]').forEach((x) => { x.hidden = x.dataset.seccion !== id; });
+    raiz.querySelectorAll('[data-pestana]').forEach((x) => { const si = x.dataset.pestana === id; x.classList.toggle('activo', si); x.setAttribute('aria-pressed', String(si)); });
+    window.scrollTo({ top: 0 });
+  }
+
   function pintar() {
     const p = cfg.prediccion;
     raiz.innerHTML =
-      '<div class="encabezado"><div><p class="antetitulo">Ajustes</p><h1>Configuración</h1></div></div>' +
+      '<div class="encabezado"><h1>Ajustes</h1></div>' +
+      '<div class="pestanas" role="group" aria-label="Ajustes">' + PESTANAS.map(([id, t]) =>
+        '<button type="button" class="' + (id === pestana ? 'activo' : '') + '" aria-pressed="' + (id === pestana) + '" data-pestana="' + id + '">' + t + '</button>').join('') + '</div>' +
 
-      htmlDatosActual() +
-
-      '<section class="bloque"><h2>Repartos</h2>' +
+      abre('repartos') + '<section class="bloque"><h2>Repartos</h2>' +
         '<p class="sutil">Cada reparto tiene su propia planilla diaria y su propio historial para predecir. <b>En Mobility</b>: cómo figura en la columna Vendedor; si el que aparece en gris está bien, dejalo vacío.</p>' +
         '<div id="lista-repartos">' + htmlRepartos() + '</div>' +
         '<button class="btn btn-sec btn-chico" id="btn-add-rep">' + ico('mas') + 'Agregar reparto</button>' +
@@ -141,7 +156,7 @@ export async function render({ app, main }) {
 
       (app.store.modo === 'prueba' ? '' : '<section class="bloque"><h2>Robot de Mobility</h2><div id="robot-estado"><p class="sutil">Buscando…</p></div></section>') +
 
-      '<section class="bloque"><h2>Predicción</h2>' +
+      pasa('sugerencia') + '<section class="bloque"><h2>Carga sugerida</h2>' +
         '<div class="form-linea">' +
           '<label class="campo"><span>Mirar hacia atrás</span><select id="cfg-semanas">' +
             [4, 6, 8, 12, 16].map((n) => '<option value="' + n + '"' + (p.semanas === n ? ' selected' : '') + '>' + n + ' semanas' + (n === 8 ? ' (recomendado)' : '') + '</option>').join('') + '</select></label>' +
@@ -155,8 +170,9 @@ export async function render({ app, main }) {
           'en esas mismas fechas el año pasado (por ejemplo, diciembre contra noviembre).</p>' +
       '</section>' +
 
-      '<section class="bloque"><h2>Productos</h2>' +
+      pasa('productos') + '<section class="bloque"><h2>Productos</h2>' +
         '<p class="sutil">Desactivá los que no salen en reparto (no se borran: el historial queda). Con <b>Sticker</b> marcado, el producto aparece para imprimirle QR. Conviene que los nombres sean como en la planilla de papel, así se importa el historial sin problemas.</p>' +
+        '<div class="buscador">' + ico('buscar') + '<input type="search" id="aj-buscar" placeholder="Nombre o código" aria-label="Buscar producto" autocomplete="off" value="' + esc(textoBuscado) + '" /></div>' +
         '<div id="lista-productos">' + htmlProductos() + '</div>' +
         '<div class="form-linea agregar-prod">' +
           '<label class="campo"><span>Nombre</span><input type="text" id="np-nombre" placeholder="Ej.: Lavandina" /></label>' +
@@ -166,6 +182,7 @@ export async function render({ app, main }) {
         '</div>' +
       '</section>' +
 
+      pasa('datos') + htmlDatosActual() +
       '<section class="bloque"><h2>Importar planillas anteriores</h2>' +
         '<p class="sutil">Para cargar el historial (por ejemplo, las planillas escaneadas ya pasadas a Excel). ' +
           'Una fila por producto y día con las columnas <b>fecha, reparto, producto, salida, recarga, vuelta, facturado</b>.</p>' +
@@ -186,12 +203,12 @@ export async function render({ app, main }) {
         '</div>' +
       '</section>' +
 
-      '<section class="bloque"><h2>Pantalla</h2>' +
-        '<div class="segmentado" role="group" aria-label="Modo de pantalla">' +
-          '<button class="' + (temaActual() === 'dark' ? 'activo' : '') + '" data-tema="dark">Oscuro</button>' +
-          '<button class="' + (temaActual() === 'light' ? 'activo' : '') + '" data-tema="light">Claro</button>' +
-        '</div>' +
-        '<p class="sutil">El modo oscuro es el predeterminado. Lo que elijas acá vale solo para este equipo.</p>' +
+      pasa('equipo') + '<section class="bloque"><h2>Pantalla</h2>' +
+        '<p class="sutil">Lo que elijas acá vale solo para este equipo y se guarda solo.</p>' +
+        '<div class="opcion-equipo"><h3 id="et-tema">Color</h3><div class="segmentado" role="group" aria-labelledby="et-tema">' + [['light', 'Clara'], ['dark', 'Oscura']].map(([v, t]) =>
+          '<button type="button" class="' + (temaActual() === v ? 'activo' : '') + '" aria-pressed="' + (temaActual() === v) + '" data-tema="' + v + '">' + t + '</button>').join('') + '</div></div>' +
+        '<div class="opcion-equipo"><h3 id="et-letra">Tamaño de letra</h3><div class="segmentado" role="group" aria-labelledby="et-letra">' + LETRAS.map(([v, t]) =>
+          '<button type="button" class="' + (letraActual() === v ? 'activo' : '') + '" aria-pressed="' + (letraActual() === v) + '" data-letra="' + v + '">' + t + '</button>').join('') + '</div></div>' +
       '</section>' +
 
       '<section class="bloque"><h2>Cuenta</h2>' +
@@ -201,12 +218,12 @@ export async function render({ app, main }) {
             '<button class="btn btn-primario btn-chico" id="btn-salir">Salir del modo prueba</button></div>'
           : '<p>Conectado como <b>' + esc(app.store.usuario) + '</b>. Los datos se comparten entre todos los equipos con esta cuenta.</p>' +
             '<button class="btn btn-sec btn-chico" id="btn-salir">Cerrar sesión</button>') +
-      '</section>' +
+      '</section></div>' +
 
       '<div class="pie-fijo" id="pie-guardar" ' + (sucio ? '' : 'hidden') + '><div class="pie-in">' +
-        '<div class="pie-texto">Hay cambios sin guardar</div>' +
+        '<div class="pie-texto">Hay cambios sin guardar</div><div class="pie-botones">' +
         '<button class="btn btn-sec" id="btn-descartar">Descartar</button>' +
-        '<button class="btn btn-primario" id="btn-guardar">' + ico('ok') + 'Guardar cambios</button></div></div>';
+        '<button class="btn btn-primario" id="btn-guardar">' + ico('ok') + 'Guardar cambios</button></div></div></div>';
   }
 
   function repintarProductos() {
@@ -217,6 +234,8 @@ export async function render({ app, main }) {
     const nuevo = cont.querySelector('.tabla-scroll');
     if (nuevo) nuevo.scrollTop = y;
   }
+
+  const marcarElegido = (sel, b) => raiz.querySelectorAll(sel).forEach((x) => { x.classList.toggle('activo', x === b); x.setAttribute('aria-pressed', String(x === b)); });
 
   function marcarSucio() {
     sucio = true;
@@ -233,6 +252,12 @@ export async function render({ app, main }) {
 
   raiz.addEventListener('input', (e) => {
     const t = e.target;
+    if (t.id === 'aj-buscar') {
+      textoBuscado = t.value;
+      busqueda = normalizar(t.value);
+      raiz.querySelectorAll('tr[data-prod]').forEach((tr) => { tr.hidden = !seVe(cfg.productos[tr.dataset.prod]); });
+      return;
+    }
     const rep = t.closest('[data-rep]');
     const prod = t.closest('[data-prod]');
     if (rep && t.dataset.campo === 'nombre') { cfg.repartos[rep.dataset.rep].nombre = t.value; marcarSucio(); }
@@ -280,11 +305,12 @@ export async function render({ app, main }) {
       return;
     }
     if (b.dataset.tema) {
-      document.documentElement.dataset.theme = b.dataset.tema;
-      try { localStorage.setItem('donasol_qr_tema', b.dataset.tema); } catch (err) { /* sin almacenamiento */ }
-      raiz.querySelectorAll('[data-tema]').forEach((x) => x.classList.toggle('activo', x === b));
+      ponerTema(b.dataset.tema);
+      marcarElegido('[data-tema]', b);
       return;
     }
+    if (b.dataset.letra) { ponerLetra(b.dataset.letra); marcarElegido('[data-letra]', b); return; }
+    if (b.dataset.pestana) { irA(b.dataset.pestana); return; }
     switch (b.id) {
       case 'btn-add-rep': {
         cfg.repartos.push({ id: idAleatorio('r'), nombre: 'Reparto ' + (cfg.repartos.length + 1), activo: true });

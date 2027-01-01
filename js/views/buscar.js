@@ -78,7 +78,7 @@ export async function render({ app, main, params, sigueVigente }) {
         '<span class="sutil">' + esc(dia(aISO(new Date(e.cuando)))) + ' ' + hora(e.cuando) + quien + '</span></div></li>';
     }).join('');
     return '<section class="bloque" id="bu-codigo">' + (c
-      ? '<div class="bu-cab"><h2>' + esc(codigo) + '</h2>' + estadoHtml(c) + '</div>' +
+      ? '<div class="bu-cab"><h2 class="codigo">' + esc(codigo) + '</h2>' + estadoHtml(c) + '</div>' +
         '<p class="bu-donde">' + dondeEsta(c) + '</p>' +
         '<p class="sutil">' + esc(c.nombre) + ' · lote <a class="enlace" href="#/buscar/' + esc(c.lote) + '">' + esc(c.lote) + '</a>' + (c.elaboracion ? ' · elaborado el ' + fechaPapel(c.elaboracion) : '') + '</p>'
       : '<h2>' + esc(codigo) + '</h2><p>No hay ningún sticker con ese código.</p>') +

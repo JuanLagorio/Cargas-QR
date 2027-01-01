@@ -10,7 +10,7 @@
 // La cantidad a cargar es lo que figura en la Salida (confirmada, o la sugerida si todavía no).
 
 import { predecirJornada } from './predict.js';
-import { sumarDias, jornadaId, esc, fmt, DIAS, deISO, capitalizar } from './util.js';
+import { jornadaId, esc, fmt, DIAS, deISO, capitalizar } from './util.js';
 import { ordenarProductos, esPapelOPano } from './catalogo.js';
 import {
   vueltaContada, cargado, estado, tieneMovimiento, filaProducto, seControla, hayFacturacion, textoDiferencia, controlFacturacion
@@ -103,6 +103,10 @@ export async function datosHoja(app, fecha, repartoId, modo = 'carga') {
     return { p, salida, recarga, vuelta, diferencia, registrado };
   });
 
+  // En la hoja de carga va lo que volvió, para subirlo primero (si el camión todavía no salió).
+  const planta = !completa && app.planta && !(j && j.pasos && j.pasos.salida) ? await app.planta(fecha) : null;
+  if (planta) filas.forEach((f) => { f.primero = planta.de(f.p.id).primero; });
+
   const conVentas = filas.some((f) => f.registrado != null);
   const suma = (k) => filas.reduce((a, f) => a + n0(f[k]), 0);
   const conSalida = filas.filter((f) => n0(f.salida) > 0).length;
@@ -117,6 +121,7 @@ export async function datosHoja(app, fecha, repartoId, modo = 'carga') {
     sinDatos: filas.every((f) => f.salida == null),
     conSalida,
     conVentas,
+    conVuelta: filas.some((f) => n0(f.salida) > 0 && f.primero > 0),
     filas,
     tot: {
       salida: suma('salida'),
@@ -216,17 +221,19 @@ function htmlCarga(h) {
       LOGO +
     '</header>' +
     '<table class="hoja-tabla">' +
-      '<thead><tr><th class="c-cod">Código</th><th>Producto</th><th class="c-carga">Carga</th><th class="c-tick">Cargado</th></tr></thead>' +
+      '<thead><tr><th class="c-cod">Código</th><th>Producto</th>' + (h.conVuelta ? '<th class="c-vol">Volvieron</th>' : '') + '<th class="c-carga">Carga</th><th class="c-tick">Cargado</th></tr></thead>' +
       '<tbody>' +
       filas.map((f, i) =>
         '<tr' + (f.p.cat === 'papeles' && (i === 0 || filas[i - 1].p.cat !== 'papeles') ? ' class="inicio-papeles"' : '') + '>' +
         '<td class="c-cod">' + esc(f.p.codigo || '') + '</td>' +
         '<td class="c-prod">' + esc(f.p.nombre) + (f.p.medida ? ' ' + esc(f.p.medida) : '') + '</td>' +
+        (h.conVuelta ? '<td class="c-vol">' + (f.primero || '') + '</td>' : '') +
         '<td class="c-carga">' + (f.salida == null ? '' : String(f.salida)) + '</td>' +
         '<td class="c-tick"><span class="tilde"></span></td></tr>').join('') +
       '</tbody>' +
-      '<tfoot><tr><td></td><th>Total</th><td class="c-carga">' + (h.sinDatos ? '' : fmt(h.tot.salida)) + '</td><td></td></tr></tfoot>' +
+      '<tfoot><tr><td></td><th>Total</th>' + (h.conVuelta ? '<td></td>' : '') + '<td class="c-carga">' + (h.sinDatos ? '' : fmt(h.tot.salida)) + '</td><td></td></tr></tfoot>' +
     '</table>' +
+    (h.conVuelta ? '<p class="hoja-aviso"><b>Volvieron:</b> lo que ya salió en un camión y está de vuelta en planta. Cargar eso primero.</p>' : '') +
     PIE +
   '</section>';
 }
@@ -330,7 +337,7 @@ export function nombrePdf(hojas) {
 // Cada planilla tiene que entrar en UNA hoja A4. Si con todos sus
 // productos es más larga, se achica entera lo justo (zoom) para que entre.
 const MM = 96 / 25.4;                 // píxeles por milímetro
-const ALTO_UTIL = (297 - 2 * 9) * MM; // @page de app.css: A4, 297 mm de alto, márgenes de 9 mm
+const ALTO_UTIL = (297 - 2 * 9) * MM; // @page de hojas.css: A4, 297 mm de alto, márgenes de 9 mm
 const MARGEN = 0.97;                  // un poco de aire: la impresora no mide igual que la pantalla
 
 // Cuánto hay que achicar una hoja que mide `alto` píxeles (1 = nada).
@@ -361,7 +368,8 @@ export function imprimirHojas(contenedor, hojas) {
   const logo = img && !img.complete
     ? new Promise((ok) => { img.addEventListener('load', ok, { once: true }); img.addEventListener('error', ok, { once: true }); })
     : null;
-  const letras = document.fonts ? document.fonts.ready : null;
+  // la pantalla usa otras: hay que pedirlas
+  const letras = document.fonts ? Promise.all(['400 16px Figtree', '700 16px Figtree', '800 16px Figtree', '900 16px Archivo'].map((l) => document.fonts.load(l))).catch(() => {}) : null;
   Promise.all([logo, letras]).then(() => {
     ajustarAUnaHoja(contenedor);
     window.print();

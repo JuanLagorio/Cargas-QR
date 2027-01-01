@@ -4,7 +4,7 @@ import { estado, totales, controlFacturacion, vueltaContada, filaProducto, seCon
 import { ordenarProductos } from '../catalogo.js';
 import { ico, pildoraEstado, pildoraControl } from '../ui.js';
 
-const filtro = { mes: hoyISO().slice(0, 7), reparto: '', vista: 'planillas', producto: '' };
+const filtro = { mes: '', reparto: '', vista: 'planillas', producto: '' };
 
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto',
   'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -28,6 +28,14 @@ function rangoMes(mes) {
 export async function render({ app, main, sigueVigente }) {
   main.innerHTML = '<div class="vacio sutil">Cargando…</div>';
 
+  // La primera vez, el último mes con planillas: el día 1 el mes nuevo está vacío.
+  if (!filtro.mes) {
+    const mes = hoyISO().slice(0, 7), antes = sumarDias(mes + '-01', -1).slice(0, 7);
+    const tiene = async (m) => { const [d, h] = rangoMes(m); await app.asegurarRango(d, h); return app.jornadas(d, h).length > 0; };
+    filtro.mes = !(await tiene(mes)) && (await tiene(antes)) ? antes : mes;
+    if (!sigueVigente()) return;
+  }
+
   const pintar = async () => {
     const [desde, hasta] = rangoMes(filtro.mes);
     await app.asegurarRango(desde, hasta);
@@ -39,21 +47,21 @@ export async function render({ app, main, sigueVigente }) {
     const repOpts = (sel, todos) => (todos ? '<option value="">Todos los repartos</option>' : '') +
       app.config.repartos.map((r) => '<option value="' + esc(r.id) + '"' + (sel === r.id ? ' selected' : '') + '>' + esc(r.nombre) + '</option>').join('');
 
-    let cuerpo = '';
+    let cuerpo = '', elegirProducto = '';
     if (filtro.vista === 'planillas') {
       cuerpo = js.length
-        ? '<div class="tabla-scroll"><table class="tabla tabla-click"><thead><tr><th scope="col">Día</th><th scope="col">Reparto</th><th scope="col">Estado</th>' +
+        ? '<div class="tabla-scroll"><table class="tabla tabla-click tabla-fichas"><thead><tr><th scope="col">Día</th><th scope="col">Reparto</th><th scope="col">Estado</th>' +
           '<th scope="col" class="num">Salió</th><th scope="col" class="num">Recarga</th><th scope="col" class="num">Volvió</th><th scope="col" class="num">Se fue</th>' +
           '<th scope="col">Ventas</th></tr></thead><tbody>' +
           js.map((j) => {
             const t = totales(j);
             const href = '#/j/' + j.fecha + '/' + encodeURIComponent(j.repartoId);
             return '<tr data-href="' + href + '"><th scope="row"><a href="' + href + '">' + capitalizar(fechaCorta(j.fecha)) + '</a></th>' +
-              '<td>' + esc(app.reparto(j.repartoId).nombre) + '</td>' +
-              '<td>' + pildoraEstado(estado(j)) + '</td>' +
-              '<td class="num">' + fmt(t.salida) + '</td><td class="num">' + fmt(t.recarga) + '</td>' +
-              '<td class="num">' + (t.contada ? fmt(t.vuelta) : '—') + '</td><td class="num">' + (t.contada ? fmt(t.vendido) : '—') + '</td>' +
-              '<td>' + (t.contada && seControla(j) ? pildoraControl(controlFacturacion(j)) : '—') + '</td></tr>';
+              '<td data-t="Reparto">' + esc(app.reparto(j.repartoId).nombre) + '</td>' +
+              '<td data-t="Estado">' + pildoraEstado(estado(j)) + '</td>' +
+              '<td class="num" data-t="Salió">' + fmt(t.salida) + '</td><td class="num" data-t="Recarga">' + fmt(t.recarga) + '</td>' +
+              '<td class="num" data-t="Volvió">' + (t.contada ? fmt(t.vuelta) : '—') + '</td><td class="num" data-t="Se fue">' + (t.contada ? fmt(t.vendido) : '—') + '</td>' +
+              '<td data-t="Ventas">' + (t.contada && seControla(j) ? pildoraControl(controlFacturacion(j)) : '—') + '</td></tr>';
           }).join('') + '</tbody></table></div>'
         : '<div class="vacio"><p>No hay planillas en este mes.</p></div>';
     } else {
@@ -65,24 +73,23 @@ export async function render({ app, main, sigueVigente }) {
         const f = filaProducto(j, filtro.producto);
         const c = (v) => (v == null ? '—' : fmt(v));
         return '<tr><th scope="row"><a href="#/j/' + j.fecha + '/' + encodeURIComponent(j.repartoId) + '">' + capitalizar(fechaCorta(j.fecha)) + '</a></th>' +
-          '<td>' + esc(app.reparto(j.repartoId).nombre) + '</td>' +
-          '<td class="num">' + c(f.pred) + '</td><td class="num">' + c(f.salida) + '</td><td class="num">' + c(f.recarga) + '</td>' +
-          '<td class="num">' + c(f.vuelta) + '</td><td class="num"><b>' + c(f.vendido) + '</b></td>' + '<td class="num">' + (f.fact == null && f.sinFact == null ? '—' : fmt(f.ventas)) + '</td></tr>';
+          '<td data-t="Reparto">' + esc(app.reparto(j.repartoId).nombre) + '</td>' +
+          '<td class="num" data-t="Sugerido">' + c(f.pred) + '</td><td class="num" data-t="Salida">' + c(f.salida) + '</td><td class="num" data-t="Recarga">' + c(f.recarga) + '</td>' +
+          '<td class="num" data-t="Vuelta">' + c(f.vuelta) + '</td><td class="num" data-t="Se fue"><b>' + c(f.vendido) + '</b></td>' + '<td class="num" data-t="Vendido">' + (f.fact == null && f.sinFact == null ? '—' : fmt(f.ventas)) + '</td></tr>';
       }).join('');
-      cuerpo = '<div class="filtros">' + sel + '</div>' + (filas
-        ? '<div class="tabla-scroll"><table class="tabla"><thead><tr><th scope="col">Día</th><th scope="col">Reparto</th><th scope="col" class="num">Sugerido</th>' +
+      elegirProducto = sel;
+      cuerpo = (filas
+        ? '<div class="tabla-scroll"><table class="tabla tabla-fichas"><thead><tr><th scope="col">Día</th><th scope="col">Reparto</th><th scope="col" class="num">Sugerido</th>' +
           '<th scope="col" class="num">Salida</th><th scope="col" class="num">Recarga</th><th scope="col" class="num">Vuelta</th><th scope="col" class="num">Se fue</th>' +
           '<th scope="col" class="num">Vendido</th></tr></thead><tbody>' + filas + '</tbody></table></div>'
         : '<div class="vacio"><p>Este producto no tuvo movimiento en el mes.</p></div>');
     }
 
     main.innerHTML = '<div class="vista">' +
-      '<div class="encabezado"><div><p class="antetitulo">Historial</p><h1>Planillas anteriores</h1></div></div>' +
-      '<div class="filtros">' +
-        '<div class="segmentado" role="group" aria-label="Vista">' +
-          '<button class="' + (filtro.vista === 'planillas' ? 'activo' : '') + '" data-vista="planillas">Planillas</button>' +
-          '<button class="' + (filtro.vista === 'producto' ? 'activo' : '') + '" data-vista="producto">Por producto</button>' +
-        '</div>' +
+      '<div class="encabezado"><h1>Historial</h1></div>' +
+      '<div class="pestanas" role="group" aria-label="Qué ver">' + [['planillas', 'Por día'], ['producto', 'Por producto']].map(([id, t]) =>
+        '<button class="' + (filtro.vista === id ? 'activo' : '') + '" aria-pressed="' + (filtro.vista === id) + '" data-vista="' + id + '">' + t + '</button>').join('') + '</div>' +
+      '<div class="filtros">' + elegirProducto +
         '<select id="f-mes" aria-label="Mes">' + opcionesMes(filtro.mes) + '</select>' +
         '<select id="f-reparto" aria-label="Reparto">' + repOpts(filtro.reparto, true) + '</select>' +
       '</div>' +
@@ -93,7 +100,7 @@ export async function render({ app, main, sigueVigente }) {
         '<div class="filtros">' +
           '<input type="date" id="np-fecha" value="' + sumarDias(hoyISO(), -1) + '" aria-label="Fecha de la planilla" />' +
           '<select id="np-reparto" aria-label="Reparto">' + repOpts(app.repartosActivos()[0] && app.repartosActivos()[0].id, false) + '</select>' +
-          '<button class="btn btn-primario btn-chico" id="np-abrir">Abrir planilla</button>' +
+          '<button class="btn btn-sec btn-chico" id="np-abrir">Abrir planilla</button>' +
         '</div>' +
       '</section>' +
     '</div>';

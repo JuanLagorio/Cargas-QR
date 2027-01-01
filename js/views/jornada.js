@@ -12,18 +12,19 @@ import { esBolsa, paquetes } from '../bolsas.js';
 import { ordenarProductos } from '../catalogo.js';
 import { fusionar } from '../store.js';
 import { datosHoja, imprimirHojas, planillaImprimible, CAMPOS_DATOS, datosDelDia, datosPrevios, valoresUsados } from '../hojas.js';
-import { ico, toast, pildoraEstado, pildoraControl, pildora, miniatura, nombreProducto, dialogo, confirmar } from '../ui.js';
+import { resumenPlanta, cuandoVolvio, textoPrimero } from '../planta.js';
+import { ico, cuidarToque, toast, pildoraEstado, pildoraControl, miniatura, nombreProducto, dialogo, confirmar } from '../ui.js';
 
 const PASOS = [
   { id: 'salida',  n: 1, nombre: 'Salida' },
   { id: 'recarga', n: 2, nombre: 'Recarga' },
   { id: 'vuelta',  n: 3, nombre: 'Vuelta' },
-  { id: 'control', n: 4, nombre: 'Control' },
-  { id: 'grilla',  n: 0, nombre: 'Planilla completa' }
+  { id: 'control', n: 4, nombre: 'Control' }
 ];
+const GRILLA = 'grilla'; // la planilla entera, todas las columnas juntas
 
 const AYUDA = {
-  salida: 'La app sugiere cuánto cargar según lo que se vendió otros días iguales. Ajustá lo que haga falta y confirmá la carga.',
+  salida: 'Poné cuánto cargar de cada producto y confirmá la carga.',
   recarga: 'Sumá lo que se agrega al camión por pedidos que la app no conocía: tocá +1 o +2 en cada producto.',
   vuelta: 'Anotá cuánto volvió de cada producto. Lo que quede vacío se toma como 0 (se vendió todo).',
   control: 'Lo que se fue (salió menos volvió) tiene que coincidir con lo vendido: lo facturado en Mobility más lo vendido sin factura.',
@@ -58,8 +59,8 @@ export async function render({ app, main, params, sigueVigente }) {
   const conFact = () => seControla(j); // ¿se compara con las ventas? (las traídas del programa actual, no)
   let pend = {};          // cambios sin guardar: { productoId: { campo: valor } }
   let pendOtros = {};     // otros campos (pasos, notas)
-  let paso = params.paso && PASOS.some((p) => p.id === params.paso) ? params.paso : pasoInicial(estado(j));
-  const filtro = { texto: '', ocultarCeros: false, soloDif: false };
+  let paso = params.paso && (params.paso === GRILLA || PASOS.some((p) => p.id === params.paso)) ? params.paso : pasoInicial(estado(j));
+  const filtro = { texto: '', ocultarCeros: false, soloDif: false, soloVolvio: false };
 
   const productos = app.config.productos.filter((p) => p.activo !== false || (j && j.items && j.items[p.id]));
   if (j && j.items) {
@@ -75,6 +76,11 @@ export async function render({ app, main, params, sigueVigente }) {
 
   // Lo anotado en Registro de Ventas (llega después, sin frenar la pantalla)
   let rv = null;
+
+  // Lo que volvió el último día y lo que hay en planta. Lo que volvió sale de las planillas y
+  // está enseguida; lo que hay en planta llega después, sin frenar la pantalla.
+  let planta = resumenPlanta(app.volvio(fecha), null);
+  const nombreVolvio = () => (planta.volvio ? cuandoVolvio(planta.volvio.dia, hoyISO()) : 'hoy');
 
   // ── Lectura de valores ───────────────────────────────────────────────────
   const it = (pid) => (j && j.items && j.items[pid]) || {};
@@ -218,14 +224,15 @@ export async function render({ app, main, params, sigueVigente }) {
         '<div>' +
           '<a class="volver" href="#/hoy/' + fecha + '">' + ico('atras') + 'Repartos del día</a>' +
           '<h1>' + esc(reparto.nombre) + '</h1>' +
-          '<p class="sub">' + capitalizar(fechaLarga(fecha)) + ' <span id="pildora-estado"></span></p>' +
+          '<p class="sub">' + capitalizar(fechaLarga(fecha)) + '<span id="pildora-estado"></span></p>' +
         '</div>' +
         '<div class="acciones">' +
           '<button class="btn btn-sec btn-chico btn-borrar" id="btn-borrar" hidden>' + ico('borrar') + '<span>Borrar planilla</span></button>' +
           '<button class="btn btn-sec btn-chico" id="btn-imprimir">' + ico('imprimir') + '<span>Imprimir</span></button>' +
         '</div>' +
       '</div>' +
-      '<div class="pasos-tabs" role="tablist" id="tabs"></div>' +
+      '<div class="pasos-barra"><nav class="pasos-tabs" id="tabs" aria-label="Pasos de la planilla"></nav>' +
+        '<button class="btn btn-sec btn-chico tab-grilla" id="btn-grilla" data-paso="grilla">' + ico('tabla') + 'Planilla completa</button></div>' +
       '<p class="ayuda-paso" id="ayuda"></p>' +
       '<div id="datos-reparto"></div>' +
       '<div class="herramientas" id="herramientas"></div>' +
@@ -248,16 +255,20 @@ export async function render({ app, main, params, sigueVigente }) {
     $('#tabs').innerHTML = PASOS.map((p) => {
       const hecho = (p.id === 'salida' && salidaConfirmada()) ||
         (p.id === 'vuelta' && vueltaConfirmada()) || (p.id === 'control' && cerrada());
-      return '<button role="tab" class="tab ' + (p.id === paso ? 'activo ' : '') + (p.id === 'grilla' ? 'tab-grilla ' : '') + '" data-paso="' + p.id + '" aria-selected="' + (p.id === paso) + '">' +
-        (p.n ? '<span class="tab-n">' + (hecho ? ico('ok') : p.n) + '</span>' : '') +
-        '<span>' + p.nombre + '</span></button>';
+      return '<button class="tab' + (p.id === paso ? ' activo' : '') + (hecho ? ' hecho' : '') + '" data-paso="' + p.id + '"' + (p.id === paso ? ' aria-current="step"' : '') + '>' +
+        '<span class="tab-n" aria-hidden="true">' + (hecho ? ico('ok') : p.n) + '</span>' + p.nombre + (hecho ? '<span class="sr"> (hecho)</span>' : '') + '</button>';
     }).join('');
     // En el celular no entran todos: que el paso en el que se está quede a la vista.
     const tabs = $('#tabs');
-    const activo = tabs.querySelector('.activo').getBoundingClientRect();
-    const marco = tabs.getBoundingClientRect();
-    tabs.scrollLeft += activo.left + activo.width / 2 - marco.left - marco.width / 2;
-    let ayuda = paso === 'control' && !conFact() ? AYUDA.cierre : AYUDA[paso];
+    const elActivo = tabs.querySelector('.activo');
+    if (elActivo) {
+      const activo = elActivo.getBoundingClientRect();
+      const marco = tabs.getBoundingClientRect();
+      tabs.scrollLeft += activo.left + activo.width / 2 - marco.left - marco.width / 2;
+    }
+    $('#btn-grilla').classList.toggle('activo', paso === GRILLA);
+    $('#btn-grilla').setAttribute('aria-pressed', String(paso === GRILLA));
+    let ayuda = paso === 'control' && !conFact() ? AYUDA.cierre : paso === 'salida' && hayPrediccion ? ayudaSugerencia() : AYUDA[paso];
     if ((paso === 'salida' && salidaConfirmada()) || (paso === 'vuelta' && vueltaConfirmada())) {
       const nombre = paso === 'salida' ? 'salida' : 'vuelta';
       ayuda = editando[paso]
@@ -276,6 +287,7 @@ export async function render({ app, main, params, sigueVigente }) {
   function pintarHerramientas() {
     let toggle = '';
     if (paso === 'salida' || paso === 'grilla') toggle = '<label class="interruptor"><input type="checkbox" id="f-ceros"' + (filtro.ocultarCeros ? ' checked' : '') + '><span>Ocultar los que van en 0</span></label>';
+    if (paso === 'salida' && planta.hay) toggle += '<label class="interruptor"><input type="checkbox" id="f-volvio"' + (filtro.soloVolvio ? ' checked' : '') + '><span>Solo lo que volvió</span></label>';
     if (paso === 'control' && conFact()) toggle = '<label class="interruptor"><input type="checkbox" id="f-dif"' + (filtro.soloDif ? ' checked' : '') + '><span>Solo diferencias</span></label>';
     const extra = paso === 'control' && conFact() && vueltaConfirmada() && !cerrada()
       ? '<button class="btn btn-sec btn-chico" id="btn-pegar">' + ico('pegar') + '<span>Pegar de Mobility</span></button>'
@@ -293,6 +305,7 @@ export async function render({ app, main, params, sigueVigente }) {
       if (t && !normalizar(p.nombre + ' ' + (p.medida || '')).includes(t) && normalizar(p.codigo) !== t) return false;
       const x = it(p.id);
       if (paso === 'salida' && filtro.ocultarCeros && !(salidaMostrada(p.id) > 0)) return false;
+      if (paso === 'salida' && filtro.soloVolvio && planta.hay) { const d = planta.de(p.id); if (!d.volvio && !d.primero) return false; }
       if (paso === 'grilla' && filtro.ocultarCeros && !tieneMovimiento(x) && !(salidaMostrada(p.id) > 0)) return false;
       if (paso === 'vuelta' && !(cargado(x) > 0) && !(x.vuelta > 0)) return false;
       if (paso === 'control') {
@@ -337,16 +350,48 @@ export async function render({ app, main, params, sigueVigente }) {
     const s = it(p.id).pred ?? sugerido(p.id);
     if (s == null) return '<span class="sutil chico">sin datos</span>';
     return '<button type="button" class="sug" data-info="' + p.id + '" aria-label="Por qué se sugiere ' + s + '">' +
-      '<span class="sug-et">Sug.</span><b>' + s + '</b>' + confianza(preds[p.id]) + '</button>';
+      '<span class="sug-et">Sugerido</span><b>' + s + '</b>' + confianza(preds[p.id]) + '</button>';
+  }
+
+  // Sugerido · lo que volvió · lo que hay en planta. Los números los llena actualizarFila.
+  function celdasSalida(p) {
+    const dato = (nombre, et) => '<span class="dato"><span class="dato-et">' + et + '</span><b data-' + nombre + '></b></span>';
+    return '<span class="dato">' + celdaSugerido(p) + '</span>' +
+      (planta.volvio ? dato('volvio', 'Volvió ' + nombreVolvio()) : '') + (planta.conQR ? dato('planta', 'En planta') : '');
+  }
+  const titulosSalida = () => '<div class="fila-titulos" aria-hidden="true"><span>Producto</span><span class="datos-fila"><span>Sugerido</span>' +
+    (planta.volvio ? '<span>Volvió ' + nombreVolvio() + '</span>' : '') + (planta.conQR ? '<span>En planta</span>' : '') + '</span><span>Cargar</span></div>';
+  const claseSalida = () => 'grupo grupo-salida columnas-' + (1 + (planta.volvio ? 1 : 0) + (planta.conQR ? 1 : 0));
+
+  function llenarPlanta(el, pid) {
+    const d = planta.de(pid);
+    const poner = (s, v) => { const x = el.querySelector(s); if (x) { x.textContent = v == null ? '—' : fmt(v); x.classList.toggle('nada', !v); } };
+    poner('[data-volvio]', d.volvio);
+    poner('[data-planta]', d.enPlanta);
+    const aviso = el.querySelector('[data-primero]');
+    // una vez que el camión salió ya no hay nada que elegir
+    const texto = salidaConfirmada() ? '' : textoPrimero(d.primero, salidaMostrada(pid) || 0);
+    aviso.hidden = !texto;
+    aviso.innerHTML = texto ? ico('vuelta') + texto : '';
+  }
+
+  function avisoVolvio() {
+    const v = planta.volvio;
+    const falta = v ? v.camiones - v.contados : 0;
+    if (!v || (!v.total && !falta)) return '';
+    const cuando = nombreVolvio();
+    return '<div class="aviso" id="aviso-volvio">' + ico('vuelta') + '<p>' +
+      (v.total ? '<b>' + capitalizar(cuando) + (v.total === 1 ? ' volvió 1 unidad.' : ' volvieron ' + fmt(v.total) + ' unidades.') + '</b> Usalas primero, así no queda producto viejo.' : '') +
+      (falta ? ' Falta contar la vuelta de ' + falta + (falta === 1 ? ' camión' : ' camiones') + (cuando.startsWith('el ') ? ' d' : ' de ') + cuando + '.' : '') + '</p></div>';
   }
 
   function fila(p) {
     const x = it(p.id);
     const f = filaProducto(j, p.id);
-    const prod = '<div class="fila-prod">' + miniatura(p) + '<span class="fila-nombre">' + nombreProducto(p) + '</span></div>';
+    const prod = '<div class="fila-prod">' + miniatura(p) + '<div><span class="fila-nombre">' + nombreProducto(p) + '</span>' + (paso === 'salida' ? '<span class="primero" data-primero hidden></span>' : '') + '</div></div>';
     let ref = '', ctrl = '';
     if (paso === 'salida') {
-      ref = celdaSugerido(p);
+      ref = celdasSalida(p);
       ctrl = fija('salida') ? valorFijo(salidaMostrada(p.id))
         : stepper(p, 'salida', salidaMostrada(p.id), { clase: esSugerida(p.id) ? 'es-sugerido' : '' });
     } else if (paso === 'recarga') {
@@ -365,7 +410,7 @@ export async function render({ app, main, params, sigueVigente }) {
         '<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-campo="fact" value="' + (x.fact ?? '') + '" placeholder="0" aria-label="Facturado – ' + esc(p.nombre) + '"' + (cerrada() ? ' disabled' : '') + ' /></label>' +
         '<span class="celda-dif" data-dif></span>';
     }
-    return '<div class="fila fila-' + paso + '" data-id="' + p.id + '">' + prod + '<div class="fila-ref">' + ref + '</div><div class="fila-ctrl">' + ctrl + '</div></div>';
+    return '<div class="fila fila-' + paso + '" data-id="' + p.id + '">' + prod + '<div class="fila-ref' + (paso === 'salida' ? ' datos-fila' : '') + '">' + ref + '</div><div class="fila-ctrl">' + ctrl + '</div></div>';
   }
 
   function filaGrilla(p) {
@@ -396,7 +441,7 @@ export async function render({ app, main, params, sigueVigente }) {
       return;
     }
     let html = '';
-    if (paso === 'salida' && estado(j) !== 'lista' && !cargando() && !salidaConfirmada()) html += avisoPrediccion();
+    if (paso === 'salida' && !salidaConfirmada()) html += (hayPrediccion || listaConfirmada() || cargando() ? '' : SIN_PREDICCION) + avisoVolvio();
     if (paso === 'control') html += resumenControl();
     if (paso === 'grilla') {
       html += '<div class="tabla-scroll"><table class="tabla grilla"><thead><tr>' +
@@ -405,7 +450,7 @@ export async function render({ app, main, params, sigueVigente }) {
         (conFact() ? '<th scope="col">Facturado</th><th scope="col" class="num">Dif.</th>' : '') +
         '</tr></thead><tbody>' + ps.map(filaGrilla).join('') + '</tbody></table></div>';
     } else {
-      html += '<div class="grupo">' + ps.map(fila).join('') + '</div>';
+      html += '<div class="' + (paso === 'salida' ? claseSalida() : 'grupo') + '">' + (paso === 'salida' ? titulosSalida() : '') + ps.map(fila).join('') + '</div>';
     }
     if (paso === 'control') {
       html += '<div class="notas"><label class="campo"><span>Nota</span><textarea id="notas" rows="2" placeholder="Ej.: se regaló una lavandina, se rompió un bidón…">' + esc((j && j.notas) || '') + '</textarea></label>' +
@@ -415,17 +460,15 @@ export async function render({ app, main, params, sigueVigente }) {
     lista.querySelectorAll('[data-id]').forEach((el) => actualizarFila(el.dataset.id));
   }
 
-  function avisoPrediccion() {
-    if (!hayPrediccion) {
-      return '<div class="aviso">' + ico('info') + '<p><b>Todavía no hay planillas anteriores de este reparto.</b> ' +
-        'Completá la salida a mano. Cuando haya jornadas cerradas (o se importen las planillas escaneadas), la app va a sugerir la carga sola.</p></div>';
-    }
+  const SIN_PREDICCION = '<div class="aviso">' + ico('info') + '<p><b>Todavía no hay planillas anteriores de este reparto.</b> ' +
+    'Completá la salida a mano. Cuando haya jornadas cerradas, la carga se va a sugerir sola.</p></div>';
+
+  function ayudaSugerencia() {
     const ej = Object.values(preds).find((p) => p.n > 0);
     const base = ej && ej.base === 'dia'
       ? 'los últimos ' + ej.n + ' ' + DIAS_PLURAL[diaSemana(fecha)]
       : 'las últimas ' + (ej ? ej.n : 0) + ' jornadas';
-    return '<div class="aviso aviso-sug">' + ico('hoy') + '<p>Carga sugerida según lo vendido ' + base + ' en este reparto. ' +
-      'Los números en gris son sugerencias: tocá <b>Sug.</b> para ver de dónde salen.</p></div>';
+    return 'La sugerencia sale de lo vendido ' + base + ' en este reparto. Tocá el número sugerido para ver por qué, ajustá lo que haga falta y confirmá la carga.';
   }
 
   function resumenControl() { return '<div id="resumen-control">' + htmlResumen() + '</div>'; }
@@ -510,6 +553,7 @@ export async function render({ app, main, params, sigueVigente }) {
         d.innerHTML = '<span class="dif dif-mal" title="' + t + '">' + ico('alerta') + '<span>' + textoDiferencia(f.diferencia) + '</span></span>';
       }
     }
+    if (paso === 'salida') llenarPlanta(el, pid);
     const ref = el.querySelector('.fila-ref .ref b');
     if (ref && paso === 'recarga') ref.textContent = fmt(x.salida ?? 0);
   }
@@ -669,10 +713,9 @@ export async function render({ app, main, params, sigueVigente }) {
     if (paso !== 'salida' && paso !== 'grilla') { cont.innerHTML = ''; return; }
     const d = datosDelDia(app, j, fecha, repartoId);
     const usados = valoresUsados(app);
-    cont.innerHTML = '<details class="bloque datos-reparto"' + (CAMPOS_DATOS.some((c) => !d[c.id]) ? ' open' : '') + '>' +
-      '<summary><h2>Datos del reparto</h2><span class="sutil">' +
-        esc([d.vendedor, d.acompanante, d.camion].filter(Boolean).join(' · ') || 'Vendedor, acompañante, camión, libretas y recibo') +
-      '</span></summary>' +
+    const abierto = cont.querySelector('details[open]');
+    cont.innerHTML = '<details class="bloque datos-reparto"' + (abierto ? ' open' : '') + '>' +
+      '<summary><h2>Datos del reparto</h2><span class="sutil" id="datos-resumen">' + resumenDatos(d) + '</span></summary>' +
       '<div class="datos-grilla">' + CAMPOS_DATOS.map((c) =>
         '<label class="campo"><span>' + c.nombre + '</span>' +
           '<input type="text" data-dato="' + c.id + '" value="' + esc(d[c.id] || '') + '" list="dl-' + c.id + '" autocomplete="off"' +
@@ -680,6 +723,13 @@ export async function render({ app, main, params, sigueVigente }) {
           '<datalist id="dl-' + c.id + '">' + [...usados[c.id]].sort().map((v) => '<option value="' + esc(v) + '">').join('') + '</datalist>' +
         '</label>').join('') +
       '</div></details>';
+  }
+
+  // Lo que está puesto y, resaltado, lo que falta. Se ve sin abrir nada.
+  function resumenDatos(d) {
+    const faltan = CAMPOS_DATOS.filter((c) => !d[c.id]).map((c) => c.nombre.toLowerCase());
+    const puestos = [d.vendedor, d.acompanante, d.camion && 'Camión ' + d.camion].filter(Boolean).map(esc).join(' · ');
+    return (puestos ? puestos + (faltan.length ? ' · ' : '') : '') + (faltan.length ? '<span class="falta">Falta' + (faltan.length === 1 ? '' : 'n') + ': ' + faltan.join(', ') + '</span>' : '');
   }
 
   function pintarTodo() {
@@ -896,6 +946,8 @@ export async function render({ app, main, params, sigueVigente }) {
     const p = porId[pid];
     const pr = preds[pid];
     const guardada = it(pid).pred;
+    const d = planta.de(pid);
+    const hay = [d.volvio != null && capitalizar(nombreVolvio()) + (d.volvio === 1 ? ' volvió <b>1</b>' : ' volvieron <b>' + fmt(d.volvio) + '</b>'), d.enPlanta != null && 'En planta hay <b>' + fmt(d.enPlanta) + '</b>'].filter(Boolean).join(' · ');
     const filas = (pr.muestras || []).map((m) =>
       '<tr><td>' + capitalizar(fechaCorta(m.fecha)) + '</td><td class="num">' + m.vendido + '</td><td>' + (m.agotado ? 'se agotó' : '') + '</td></tr>').join('');
     dialogo({
@@ -903,6 +955,7 @@ export async function render({ app, main, params, sigueVigente }) {
       html: '<p class="sug-grande">Sugerido: <b>' + (guardada ?? pr.sugerido ?? '—') + '</b>' +
         (pr.sugerido != null ? ' · confianza ' + pr.confianza : '') + '</p>' +
         '<p>' + esc(pr.texto) + '</p>' +
+        (hay ? '<p>' + hay + '</p>' : '') +
         (guardada != null && pr.sugerido != null && guardada !== pr.sugerido
           ? '<p class="sutil">Con los datos de ahora daría ' + pr.sugerido + '. Se guarda el valor del momento en que se armó la planilla.</p>' : '') +
         (filas ? '<table class="tabla compacta"><thead><tr><th>Día</th><th class="num">Vendió</th><th></th></tr></thead><tbody>' + filas + '</tbody></table>' : '')
@@ -966,6 +1019,7 @@ export async function render({ app, main, params, sigueVigente }) {
       const base = (j && j.datos && Object.keys(j.datos).length) ? {} : datosDelDia(app, j, fecha, repartoId);
       cambiarOtros({ datos: { ...base, [t.dataset.dato]: t.value.trim() } });
       guardarLuego();
+      $('#datos-resumen').innerHTML = resumenDatos(datosDelDia(app, j, fecha, repartoId));
       return;
     }
     if (t.dataset.campo) {
@@ -979,6 +1033,7 @@ export async function render({ app, main, params, sigueVigente }) {
   raiz.addEventListener('change', (e) => {
     const t = e.target;
     if (t.id === 'f-ceros') { filtro.ocultarCeros = t.checked; pintarLista(); }
+    if (t.id === 'f-volvio') { filtro.soloVolvio = t.checked; pintarLista(); }
     if (t.id === 'f-dif') { filtro.soloDif = t.checked; pintarLista(); }
     if (t.dataset.campo && j) { // se escribió un peso: queda en paquetes
       const pid = t.closest('[data-id]').dataset.id;
@@ -1003,7 +1058,29 @@ export async function render({ app, main, params, sigueVigente }) {
   pintarTodo();
   cargarVentas();
 
+  // Lo que hay en planta, al día mientras la pantalla está abierta. Si se está escribiendo o
+  // tocando algo, solo cambian los números: la lista se redibuja después.
+  let codigos = null;
+  const toque = cuidarToque(() => { if (paso === 'salida' && !escribiendo()) { pintarHerramientas(); pintarLista(); } });
+  const mirarPlanta = () => {
+    if (!sigueVigente()) return;
+    const antes = planta;
+    planta = resumenPlanta(app.volvio(fecha), codigos.enPlanta());
+    if (paso !== 'salida') return;
+    if (planta.conQR !== antes.conQR || planta.hay !== antes.hay) toque.repintar();
+    else raiz.querySelectorAll('#lista [data-id]').forEach((el) => actualizarFila(el.dataset.id));
+  };
+  const mirarLuego = debounce(mirarPlanta, 300);
+  app.codigosVivos({ deLector: false }).then((c) => {
+    if (!sigueVigente()) return;
+    codigos = c;
+    codigos.alCambiar = mirarLuego;
+    mirarPlanta();
+  }).catch((e) => console.warn('En planta:', e));
+
   return () => {
+    if (codigos && codigos.alCambiar === mirarLuego) codigos.alCambiar = null;
+    toque.dejar();
     guardarAhora();
     dejarDeEscuchar && dejarDeEscuchar();
     dejarRobot();
