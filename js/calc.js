@@ -19,10 +19,11 @@ export function vueltaContada(j) {
   return !!(j && j.pasos && (j.pasos.vuelta || j.pasos.cierre));
 }
 
-// ¿Ya se cargó lo de Mobility? sinMobility: ese día no hubo nada facturado.
+// ¿Ya está lo de Mobility? Lo trae el robot (mobility, ver js/mobility.js) o se carga a mano.
+// sinMobility: ese día no hubo nada facturado.
 export function hayFacturacion(j) {
   if (!j) return false;
-  if (j.sinMobility === true) return true;
+  if (j.sinMobility === true || (j.mobility && j.mobility.estado === 'listo')) return true;
   return Object.values(j.items || {}).some((it) => it && it.fact != null);
 }
 
@@ -59,7 +60,7 @@ export function diferencia(it, contada, conFact) {
   const v = vendido(it, contada);
   if (v == null) return null;
   if (!conFact) return null;
-  return v - ventas(it);
+  return Math.round(v - ventas(it)) || 0; // las bolsas se facturan por kilo: 5,05 son 5
 }
 
 export function filaProducto(j, productoId) {
@@ -83,7 +84,7 @@ export function filaProducto(j, productoId) {
 // ¿El producto participa de la jornada? (se cargó, volvió o se vendió algo)
 export function tieneMovimiento(it) {
   if (!it) return false;
-  return n0(it.salida) > 0 || n0(it.recarga) > 0 || n0(it.vuelta) > 0 || ventas(it) > 0;
+  return n0(it.salida) > 0 || n0(it.recarga) > 0 || n0(it.vuelta) > 0 || ventas(it) !== 0;
 }
 
 export function totales(j) {

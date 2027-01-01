@@ -1,6 +1,7 @@
 // ── Panel de control (pensado para la PC, también anda en tablet) ──────────
 import { hoyISO, sumarDias, fechaCorta, capitalizar, esc, fmt, pct, lunesDe, deISO } from '../util.js';
-import { estado, totales, vueltaContada, seControla, textoDiferencia, ESTADOS } from '../calc.js';
+import { estado, totales, vueltaContada, seControla, hayFacturacion, textoDiferencia, ESTADOS } from '../calc.js';
+import { EN_CAMINO } from '../mobility.js';
 import { evaluar } from '../predict.js';
 import { ico, pildoraEstado, toast } from '../ui.js';
 import { datosHoja, imprimirHojas, resumenHoja, planillaImprimible } from '../hojas.js';
@@ -197,6 +198,17 @@ export async function render({ app, main, sigueVigente }) {
     const sinCerrar = todas.filter((j) => j.fecha < hoy && estado(j) !== 'cerrada')
       .sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
 
+    // Vueltas contadas a las que les falta lo de Mobility
+    const sinVentas = contadas.filter((j) => seControla(j) && !hayFacturacion(j)).sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
+    const pendientesHtml = sinVentas.map((j) => {
+      const m = j.mobility || {};
+      const busca = EN_CAMINO.includes(m.estado);
+      const texto = busca ? 'Esperando al robot' : m.estado === 'error' ? m.error || 'No se pudo' : m.estado === 'vacio' ? 'Mobility no tiene nada de ese día' : 'Falta cargarlas';
+      return '<li class="sin-ventas"><a href="#/j/' + j.fecha + '/' + encodeURIComponent(j.repartoId) + '?paso=control"><span>' + capitalizar(fechaCorta(j.fecha)) + ' · ' + esc(app.reparto(j.repartoId).nombre) + '</span>' +
+        '<span class="sutil">' + esc(texto) + '</span>' + ico('adelante') + '</a>' +
+        (busca || app.store.modo === 'prueba' ? '' : '<button class="btn btn-sec btn-chico" data-pedir="' + esc(j.id) + '">Reintentar</button>') + '</li>';
+    }).join('');
+
     // Hoy
     const hoyHtml = app.repartosActivos().map((r) => {
       const j = app.cache.get(hoy + '_' + r.id);
@@ -248,6 +260,8 @@ export async function render({ app, main, sigueVigente }) {
       '</div>' +
 
       '<section class="bloque"><h2>Hoy</h2><div class="hoy-lista">' + (hoyHtml || '<p class="sutil">Sin repartos.</p>') + '</div></section>' +
+
+      (sinVentas.length ? '<section class="bloque" id="sin-ventas"><h2>' + ico('info') + 'Ventas pendientes</h2><ul class="lista-simple">' + pendientesHtml + '</ul></section>' : '') +
 
       '<section class="bloque" id="hojas-carga"><h2>' + ico('camion') + 'Hojas de carga</h2><p class="sutil">Calculando…</p></section>' +
       '<section class="bloque" id="hojas-final"><h2>' + ico('imprimir') + 'Planillas terminadas</h2><p class="sutil">Calculando…</p></section>' +
@@ -315,6 +329,7 @@ export async function render({ app, main, sigueVigente }) {
       if (!b) return;
       if (b.dataset.rango) { filtro.rango = b.dataset.rango; pintar(false); }
       if (b.id === 'btn-refrescar') pintar(true);
+      if (b.dataset.pedir) { app.pedirVentas(b.dataset.pedir); toast('Pedido al robot de Mobility', 'bien'); pintar(false); }
       if (b.dataset.cargaFecha) { cargaSel.fecha = b.dataset.cargaFecha; pintarCarga(raiz); }
       if (b.dataset.finalFecha) { finalSel.fecha = b.dataset.finalFecha; finalSel.repartos = null; pintarFinal(raiz); }
       if (b.id === 'btn-carga') imprimir(raiz, 'carga');

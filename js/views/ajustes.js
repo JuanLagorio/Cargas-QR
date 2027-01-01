@@ -4,6 +4,7 @@ import { CATEGORIAS, llevaSticker } from '../catalogo.js';
 import { leerHistorialCSV, aCSV } from '../importar.js';
 import { generarDemo } from '../demo.js';
 import { prepararTraida } from '../viejo.js';
+import { vendedorDe, robotAnda } from '../mobility.js';
 import { ico, toast, confirmar, descargar, dialogo, miniatura } from '../ui.js';
 
 const PLANTILLA = 'fecha,reparto,producto,salida,recarga,vuelta,facturado\n' +
@@ -46,6 +47,7 @@ export async function render({ app, main }) {
     return cfg.repartos.map((r, i) =>
       '<div class="fila-ajuste" data-rep="' + i + '">' +
         '<input type="text" value="' + esc(r.nombre) + '" data-campo="nombre" aria-label="Nombre del reparto" />' +
+        '<label class="en-mobility"><span>En Mobility</span><input type="text" value="' + esc(r.mobility || '') + '" placeholder="' + esc(vendedorDe({ nombre: r.nombre })) + '" data-campo="mobility" autocapitalize="off" autocomplete="off" /></label>' +
         '<label class="interruptor"><input type="checkbox" data-campo="activo"' + (r.activo !== false ? ' checked' : '') + '><span>Activo</span></label>' +
       '</div>').join('');
   }
@@ -132,10 +134,12 @@ export async function render({ app, main }) {
       htmlDatosActual() +
 
       '<section class="bloque"><h2>Repartos</h2>' +
-        '<p class="sutil">Cada reparto tiene su propia planilla diaria y su propio historial para predecir.</p>' +
+        '<p class="sutil">Cada reparto tiene su propia planilla diaria y su propio historial para predecir. <b>En Mobility</b>: cómo figura en la columna Vendedor; si el que aparece en gris está bien, dejalo vacío.</p>' +
         '<div id="lista-repartos">' + htmlRepartos() + '</div>' +
         '<button class="btn btn-sec btn-chico" id="btn-add-rep">' + ico('mas') + 'Agregar reparto</button>' +
       '</section>' +
+
+      (app.store.modo === 'prueba' ? '' : '<section class="bloque"><h2>Robot de Mobility</h2><div id="robot-estado"><p class="sutil">Buscando…</p></div></section>') +
 
       '<section class="bloque"><h2>Predicción</h2>' +
         '<div class="form-linea">' +
@@ -232,6 +236,7 @@ export async function render({ app, main }) {
     const rep = t.closest('[data-rep]');
     const prod = t.closest('[data-prod]');
     if (rep && t.dataset.campo === 'nombre') { cfg.repartos[rep.dataset.rep].nombre = t.value; marcarSucio(); }
+    if (rep && t.dataset.campo === 'mobility') { cfg.repartos[rep.dataset.rep].mobility = t.value.trim(); marcarSucio(); }
     if (prod && (t.dataset.campo === 'nombre' || t.dataset.campo === 'medida')) { cfg.productos[prod.dataset.prod][t.dataset.campo] = t.value; marcarSucio(); }
   });
 
@@ -417,7 +422,17 @@ export async function render({ app, main }) {
     }
   });
 
+  const dejarRobot = app.store.escucharRobot((visto) => {
+    const el = raiz.querySelector('#robot-estado');
+    if (!el) return;
+    const dia = visto && new Date(visto).toLocaleString('es-UY', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).replace(',', ' a las');
+    el.innerHTML = robotAnda(visto) ? '<p>' + ico('ok') + ' <b>Andando.</b> Al cerrar cada vuelta trae lo facturado.</p>'
+      : visto ? '<p>' + ico('alerta') + ' <b>No contesta</b> desde el ' + dia + '. Fijate que la PC de administración esté prendida.</p>'
+        : '<p><b>Sin instalar.</b> Mientras tanto, lo facturado se pega desde Excel en cada control.</p>';
+  });
+
   return () => {
+    dejarRobot();
     if (sucio) toast('Los cambios de Ajustes no se guardaron');
   };
 }

@@ -15,6 +15,7 @@ import * as vistaStickers from './views/stickers.js';
 import * as vistaSalida from './views/salida.js';
 import * as vistaVuelta from './views/vuelta.js';
 import { planillaAlDia, vueltaCerrada } from './vuelta.js';
+import { pedido } from './mobility.js';
 
 const CLAVE_MODO = 'donasol_qr_modo';
 const CLAVE_LECTOR = 'donasol_qr_lector';
@@ -115,6 +116,9 @@ export const app = {
       pintarGuardado();
     }
   },
+
+  // Le pide al robot las ventas de Mobility de una planilla. Sin señal, queda en la cola.
+  pedirVentas(id) { return this.guardar(id, pedido(new Date().toISOString())); },
 
   // Borra la planilla de un día entero, como si nunca se hubiera abierto.
   // Sin señal queda anotado en el equipo y se borra cuando vuelve internet.

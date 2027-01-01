@@ -5,7 +5,7 @@
 // OJO: la copia se guarda en IndexedDB y NO en "caches". Todas las apps de
 // juanlagorio.github.io comparten "caches", y las de Cargas y Ruta Clientes
 // borran las copias de las demás cada vez que se actualizan.
-const VERSION = 'cargasqr-v6';
+const VERSION = 'cargasqr-v7';
 const BASE = 'qr-copia-programa';
 const TABLA = 'archivos';
 
@@ -14,7 +14,7 @@ const APP = [
   'js/app.js', 'js/ui.js', 'js/util.js', 'js/calc.js', 'js/predict.js', 'js/store.js', 'js/viejo.js',
   'js/catalogo.js', 'js/importar.js', 'js/demo.js', 'js/firebase-config.js', 'js/hojas.js', 'js/ventas.js',
   'js/qr.js', 'js/qrcode.mjs', 'js/codigos.js', 'js/store-stickers.js', 'js/sticker.js', 'js/pdf.js',
-  'js/carga.js', 'js/vuelta.js', 'js/lector.js', 'js/camara.js', 'js/jsqr.mjs',
+  'js/carga.js', 'js/vuelta.js', 'js/mobility.js', 'js/lector.js', 'js/camara.js', 'js/jsqr.mjs',
   'js/views/hoy.js', 'js/views/jornada.js', 'js/views/panel.js', 'js/views/historial.js', 'js/views/ajustes.js', 'js/views/stickers.js', 'js/views/salida.js', 'js/views/vuelta.js', 'js/views/lectura.js',
   'icons/icon-192.png', 'icons/app-192.png', 'icons/app-512.png', 'icons/app-180.png', 'icons/logo-donasol.jpg'
   // las fotos de productos se guardan solas la primera vez que se ven

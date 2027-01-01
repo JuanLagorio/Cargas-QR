@@ -248,8 +248,8 @@ export async function render({ app, main, params, sigueVigente }) {
   }
 
   async function cerrar() {
-    const leidos = contarLeidos(movs, 'salida');
-    const cambios = cerrarSalida({ idsProductos: productos.map((p) => p.id), objetivo, leidos, items: (j && j.items) || {} });
+    const contado = () => cerrarSalida({ idsProductos: productos.map((p) => p.id), objetivo, leidos: contarLeidos(movs, 'salida'), items: (j && j.items) || {} });
+    const cambios = contado();
     const difs = productos.filter((p) => cambios[p.id] && cambios[p.id].plan !== cambios[p.id].salida).map((p) => {
       const { plan, salida } = cambios[p.id];
       return '<li>' + esc(nombreDe(p)) + ': <b>' + fmt(salida) + '</b> de ' + fmt(plan) + ' · ' + (salida < plan ? 'faltan ' + fmt(plan - salida) : 'hay ' + fmt(salida - plan) + ' de más') + '</li>';
@@ -260,7 +260,7 @@ export async function render({ app, main, params, sigueVigente }) {
       (sinConfirmar ? '</p><p>Hay ' + plural(sinConfirmar, 'código', 'códigos') + ' a confirmar: se suman solos cuando vuelva internet.' : '') +
       (difs.length ? '</p><p>Diferencias con la lista (no frenan la salida):</p><ul class="lista-errores">' + difs.join('') + '</ul><p>' : '</p><p>Coincide con la lista.'), 'Cerrar carga');
     if (!ok) return;
-    guardar({ items: cambios, pasos: { salida: ahoraISO() }, salidaQR: true, cargoUsuario: app.store.usuario });
+    guardar({ items: contado(), pasos: { salida: ahoraISO() }, salidaQR: true, cargoUsuario: app.store.usuario });
     toast('Carga cerrada. ¡Buen reparto!', 'bien');
     location.hash = '#/hoy/' + fecha;
   }

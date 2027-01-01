@@ -862,3 +862,8 @@ input.corto { width: 90px; }
 .fila-control .fila-ctrl { flex-wrap: wrap; }
 .fila-control .celda-dif { min-width: 82px; }
 .fact input:disabled { opacity: 1; background: var(--suave); color: var(--tinta); }
+
+.en-mobility { display: flex; align-items: center; gap: 8px; font-size: .9rem; color: var(--tinta-2); flex: 1 1 260px; max-width: 360px; }
+.fila-ajuste .en-mobility input[type=text] { flex: 1 1 120px; min-width: 0; }
+.sin-ventas { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sin-ventas a { flex: 1 1 240px; }

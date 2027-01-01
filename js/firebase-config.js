@@ -22,3 +22,4 @@ export const COLECCION_MOVIMIENTOS = 'qr_movimientos'; // el historial de cada s
 export const COLECCION_IMPRESIONES = 'qr_impresiones'; // cada tanda impresa
 export const COLECCION_LOTES = 'qr_lotes';             // letra y último número de cada producto
 export const COLECCION_CONTADORES = 'qr_contadores';   // último código usado
+export const COLECCION_ROBOT = 'qr_robot';             // cuándo se vio andando al robot de Mobility

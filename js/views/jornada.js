@@ -7,6 +7,7 @@ import {
 import { predecirJornada } from '../predict.js';
 import { leerFacturacion } from '../importar.js';
 import { mobilityDeEjemplo } from '../demo.js';
+import { EN_CAMINO, pedido, hayQuePedir, situacion, vendedorDe } from '../mobility.js';
 import { ordenarProductos } from '../catalogo.js';
 import { fusionar } from '../store.js';
 import { datosHoja, imprimirHojas, planillaImprimible, CAMPOS_DATOS, datosDelDia, datosPrevios, valoresUsados } from '../hojas.js';
@@ -34,6 +35,7 @@ function pasoInicial(e) {
 }
 
 const ahoraISO = () => new Date().toISOString();
+const cuando = (iso) => new Date(iso).toLocaleString('es-UY', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).replace(',', ' a las');
 
 export async function render({ app, main, params, sigueVigente }) {
   const { fecha, repartoId } = params;
@@ -126,6 +128,7 @@ export async function render({ app, main, params, sigueVigente }) {
 
   function cambiar(pid, campo, valor) {
     if (!j) crearBase();
+    if (campo === 'fact') dejarAMano();
     if (valor != null) valor = Math.max(0, Math.round(valor));
     const antes = j.items[pid] || {};
     const habiaVentas = hayFacturacion(j);
@@ -140,6 +143,13 @@ export async function render({ app, main, params, sigueVigente }) {
     pintarPie();
     pintarCabecera();
     guardarLuego();
+  }
+
+  // Si se carga lo facturado a mano mientras el robot lo busca, el robot no lo pisa.
+  function dejarAMano() {
+    if (!j.mobility || !EN_CAMINO.includes(j.mobility.estado)) return;
+    cambiarOtros({ mobility: { estado: 'a-mano' } });
+    pintarResumen();
   }
 
   function cambiarOtros(cambios) {
@@ -175,14 +185,24 @@ export async function render({ app, main, params, sigueVigente }) {
     }
     estabaGuardada = true;
     const antes = estado(j);
+    const ventasAntes = JSON.stringify((j && j.mobility) || null);
     j = fusionar(fusionar(remoto, { items: pend }), pendOtros);
     app.cache.set(id, remoto);
     // si desde otro equipo se confirmó, reabrió o cerró, cambia lo que se puede editar
     if (estado(j) !== antes) { pintarTabs(); pintarLista(); cargarVentas(); }
-    else document.querySelectorAll('#lista [data-id]').forEach((el) => actualizarFila(el.dataset.id));
+    else if (JSON.stringify(j.mobility || null) !== ventasAntes) {
+      // llegó algo del robot: pueden aparecer productos que no estaban en la carga
+      if (escribiendo()) actualizarControl(); else pintarLista();
+      if (j.mobility && j.mobility.estado === 'listo' && !ventasAntes.includes('"listo"')) toast('Llegaron las ventas de Mobility', 'bien');
+    } else document.querySelectorAll('#lista [data-id]').forEach((el) => actualizarFila(el.dataset.id));
     pintarPie();
     pintarCabecera();
   });
+
+  // ¿Está andando el robot de Mobility? undefined = todavía no se sabe
+  let robotVisto;
+  const dejarRobot = app.store.escucharRobot((visto) => { robotVisto = visto; pintarResumen(); });
+  const relojRobot = setInterval(() => { if (j && j.mobility && EN_CAMINO.includes(j.mobility.estado)) pintarResumen(); }, 30000);
 
   const alSalir = () => { guardarAhora(); };
   window.addEventListener('pagehide', alSalir);
@@ -407,7 +427,10 @@ export async function render({ app, main, params, sigueVigente }) {
       'Los números en gris son sugerencias: tocá <b>Sug.</b> para ver de dónde salen.</p></div>';
   }
 
-  function resumenControl() {
+  function resumenControl() { return '<div id="resumen-control">' + htmlResumen() + '</div>'; }
+  function pintarResumen() { const el = raiz && $('#resumen-control'); if (el) el.innerHTML = htmlResumen(); }
+
+  function htmlResumen() {
     if (!vueltaConfirmada()) {
       return '<div class="aviso">' + ico('info') + '<p>Para ver lo vendido, primero confirmá la vuelta.</p>' +
         '<button class="btn btn-sec btn-chico" data-ir="vuelta">Ir a la vuelta</button></div>';
@@ -415,17 +438,27 @@ export async function render({ app, main, params, sigueVigente }) {
     if (!conFact()) return '';
     const raros = (j.anomalias || []).map((a) => '<b>' + esc(a.codigo) + '</b>' + (porId[a.productoId] ? ' ' + esc(porId[a.productoId].nombre) : ''));
     const aviso = raros.length ? '<div class="aviso">' + ico('alerta') + '<p>Volvieron sin figurar en la salida: ' + raros.join(', ') + '.</p></div>' : '';
-    if (hayFacturacion(j)) return aviso;
-    if (cerrada()) return aviso + '<div class="aviso">' + ico('info') + '<p><b>Ventas pendientes.</b> Se cerró sin lo facturado en Mobility: para cargarlo, tocá Reabrir.</p></div>';
-    return aviso + '<div class="aviso" id="aviso-ventas">' + ico('info') + '<p><b>Ventas pendientes.</b> Falta lo facturado en Mobility de este reparto: pegalo desde Excel o anotalo en cada producto.</p>' +
-      '<span class="aviso-botones"><button class="btn btn-sec btn-chico" id="btn-sin-mobility">No hubo nada facturado</button>' +
-      (app.store.modo === 'prueba' ? '<button class="btn btn-sec btn-chico" id="btn-ejemplo">Llenar con un ejemplo</button>' : '') + '</span></div>';
+    const prueba = app.store.modo === 'prueba';
+    const s = situacion(j, { visto: prueba ? null : robotVisto, conSenal: navigator.onLine, vendedor: vendedorDe(reparto), cuando });
+    const boton = s.boton && !prueba && !cerrada() ? '<button class="btn btn-sec btn-chico" id="btn-mobility">' + s.boton + '</button>' : '';
+    if (hayFacturacion(j)) {
+      const m = j.mobility || {};
+      const llego = m.estado === 'listo';
+      const otros = (llego && m.otros || []).map((o) => esc(o.nombre || o.codigo) + ' (' + fmt(o.n) + ')').join(', ');
+      const raras = (llego && m.tiposRaros || []).map(esc).join(', ');
+      return aviso + (s.detalle ? '<div class="aviso" id="aviso-mobility">' + ico(m.estado === 'error' ? 'alerta' : s.buscando ? 'info' : 'ok') + '<p>' + (s.titulo ? '<b>' + s.titulo + '</b> ' : '') + esc(s.detalle) +
+        (otros ? ' <b>Facturado que no está en la lista de productos:</b> ' + otros + '.' : '') +
+        (raras ? ' <b>No se contaron estos documentos:</b> ' + raras + '.' : '') + '</p>' + boton + '</div>' : '');
+    }
+    if (cerrada() && !s.buscando) return aviso + '<div class="aviso">' + ico('info') + '<p><b>Ventas pendientes.</b> Se cerró sin lo facturado en Mobility: para cargarlo, tocá Reabrir.</p></div>';
+    return aviso + '<div class="aviso" id="aviso-ventas">' + ico((j.mobility || {}).estado === 'error' ? 'alerta' : 'info') + '<p><b>' + s.titulo + '</b> ' + esc(s.detalle) + '</p>' +
+      '<span class="aviso-botones">' + boton + (s.buscando || cerrada() ? '' : '<button class="btn btn-sec btn-chico" id="btn-sin-mobility">No hubo nada facturado</button>') +
+      (prueba ? '<button class="btn btn-sec btn-chico" id="btn-ejemplo">Llenar con un ejemplo</button>' : '') + '</span></div>';
   }
 
   // Al llegar las ventas (o al sacarlas) cambian las diferencias de todos los productos.
   function actualizarControl() {
-    const aviso = $('#aviso-ventas');
-    if (aviso && hayFacturacion(j)) aviso.remove();
+    pintarResumen();
     raiz.querySelectorAll('#lista [data-id]').forEach((el) => actualizarFila(el.dataset.id));
   }
 
@@ -719,7 +752,7 @@ export async function render({ app, main, params, sigueVigente }) {
       j.items[p.id] = { ...(j.items[p.id] || {}), vuelta: 0 };
       pend[p.id] = { ...(pend[p.id] || {}), vuelta: 0 };
     });
-    cambiarOtros({ pasos: { vuelta: ahoraISO() } });
+    cambiarOtros({ pasos: { vuelta: ahoraISO() }, ...(app.store.modo !== 'prueba' && hayQuePedir(j) ? pedido(ahoraISO()) : {}) });
     await guardarAhora();
     toast('Vuelta confirmada', 'bien');
     irA(paso === 'grilla' ? 'grilla' : 'control');
@@ -804,8 +837,9 @@ export async function render({ app, main, params, sigueVigente }) {
     if (!r) return;
     const texto = document.getElementById('txt-fact').value;
     const { encontrados, noReconocidos } = leerFacturacion(texto, productos);
+    if (!j) crearBase();
+    if (Object.keys(encontrados).length) dejarAMano();
     Object.entries(encontrados).forEach(([pid, v]) => {
-      if (!j) crearBase();
       j.items[pid] = { ...(j.items[pid] || {}), fact: v };
       pend[pid] = { ...(pend[pid] || {}), fact: v };
     });
@@ -827,7 +861,19 @@ export async function render({ app, main, params, sigueVigente }) {
   async function sinMobility() {
     const ok = await confirmar('No hubo nada facturado', 'El control se hace solo con las ventas sin factura.', 'No hubo');
     if (!ok) return;
+    dejarAMano();
     cambiarOtros({ sinMobility: true });
+    await guardarAhora();
+    pintarTodo();
+  }
+
+  // Lo que ya esté anotado se cambia por lo que diga Mobility.
+  async function traerDeMobility() {
+    if (hayFacturacion(j)) {
+      const ok = await confirmar('Traer las ventas de nuevo', 'Lo facturado de cada producto se cambia por lo que diga Mobility ahora.', 'Traer');
+      if (!ok) return;
+    }
+    cambiarOtros({ ...pedido(ahoraISO()), ...(j.sinMobility ? { sinMobility: false } : {}) });
     await guardarAhora();
     pintarTodo();
   }
@@ -902,6 +948,7 @@ export async function render({ app, main, params, sigueVigente }) {
     else if (t.id === 'btn-pegar') pegarFacturacion();
     else if (t.id === 'btn-sin-mobility') sinMobility();
     else if (t.id === 'btn-ejemplo') llenarEjemplo();
+    else if (t.id === 'btn-mobility') traerDeMobility();
     else if (t.id === 'btn-imprimir') imprimir();
     else if (t.id === 'btn-borrar') borrarPlanilla();
   });
@@ -951,6 +998,8 @@ export async function render({ app, main, params, sigueVigente }) {
   return () => {
     guardarAhora();
     dejarDeEscuchar && dejarDeEscuchar();
+    dejarRobot();
+    clearInterval(relojRobot);
     window.removeEventListener('pagehide', alSalir);
     document.removeEventListener('visibilitychange', alSalir);
     document.removeEventListener('visibilitychange', alVolver);

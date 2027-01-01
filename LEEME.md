@@ -22,11 +22,11 @@ Las pruebas de `tests/aislamiento.test.js` controlan esas reglas.
 | 2 | Productos y lotes, impresión de stickers | **Lista** |
 | 3 | Salida con lector, también sin señal | **Lista** (falta probarla con el lector y la tablet de verdad) |
 | 4 | Llegada con lector y hoja de control (Mobility a mano) | **Lista** (falta probarla con el lector y la tablet de verdad) |
-| 5 | Robot de Mobility | Falta |
+| 5 | Robot de Mobility | **Lista** (falta instalarlo en la PC de administración) |
 | 6 | Panel y búsqueda por código y por lote | Falta |
 | 7 | Ver lo que volvió y lo que hay en planta al programar | Falta |
 
-Hasta que esté la etapa 5, lo facturado en Mobility se pega desde Excel o se anota a mano. Lo vendido sin factura se trae solo de Registro de Ventas.
+Lo vendido sin factura se trae solo de Registro de Ventas. Lo facturado en Mobility lo trae el robot; mientras no esté instalado, se pega desde Excel o se anota a mano.
 
 ## Puesta en marcha
 
@@ -71,10 +71,43 @@ Si la vuelta se anota a mano en la planilla en vez de leer, los números quedan 
 
 Después de la vuelta se abre el paso **Control**. Compara lo que **se fue** (salió menos volvió) con lo **vendido** (facturado en Mobility más sin factura):
 
-- **Pegar de Mobility:** se copian en Excel el código y la cantidad y se pegan. También se puede escribir producto por producto. Hasta entonces dice *Ventas pendientes*.
+- **Con el robot**, lo facturado aparece solo, más o menos medio minuto después de cerrar la vuelta. Si no pudo, dice por qué y hay un botón **Reintentar** (también en el Panel). **Traer de nuevo** sirve si después se hizo otra factura o una nota de crédito.
+- **Pegar de Mobility:** para cuando el robot no está. Se copian en Excel el código y la cantidad y se pegan, o se escribe producto por producto. Lo cargado a mano no lo pisa el robot.
+- Hasta que estén, dice *Ventas pendientes*. La vuelta se cierra igual.
 - **Diferencia:** 0, *Falta N* (se fueron más de los que se vendieron) o *Sobra N* (se vendieron más de los que se fueron).
 - Los regalos no se calculan: los explica en la nota quien controla.
 - **Hoja de control:** una A4 con todo eso, la nota y las dos firmas. Entre paréntesis va lo vendido sin factura. Si faltan las ventas, sale con esas columnas en blanco.
+
+## Robot de Mobility
+
+Es un programa chico que queda andando, sin ventana, en la **PC de administración** (Windows). Cada 15 segundos se fija si se cerró una vuelta; si se cerró, entra a Mobility, baja *Productos por items* de ese día y ese reparto y anota lo facturado en la planilla. En Mobility solo lee.
+
+Se eligió la PC y no Firebase Cloud Functions porque Functions pide el plan pago (Blaze). Si la PC está apagada no se pierde nada: al prenderla trae lo que quedó pendiente.
+
+**Instalarlo** (una sola vez, en la PC de administración):
+
+1. Bajar el programa: en GitHub, *Code → Download ZIP*, y descomprimirlo.
+2. Abrir la carpeta `robot` y hacer doble clic en **Instalar robot**. Si falta Node.js, lo baja; después hay que abrirlo de nuevo.
+3. Escribir la cuenta de Cargas QR y el usuario de Mobility. Prueba las dos antes de guardar.
+
+En Ajustes → *Robot de Mobility* tiene que decir **Andando**. Se prende solo al iniciar sesión en Windows. Si cambia una clave, o para actualizarlo, se vuelve a hacer lo mismo.
+
+**Claves:** quedan solo en esa PC, cifradas por Windows, en `%LOCALAPPDATA%\CargasQR-robot`. Nunca van al código ni a GitHub. En esa carpeta está también `robot.log`, con lo que fue haciendo. Conviene que Mobility tenga un usuario aparte para el robot, solo de consulta.
+
+**Qué cuenta:**
+
+| Documento | |
+|---|---|
+| E-Factura, E-Ticket (y contingencia) | suman |
+| Notas de crédito | restan |
+| Notas de débito, E-Remito | no cuentan |
+| Líneas REDONDEO (código N/A) | no cuentan |
+
+- El código `4_4` de Mobility es el producto 4. Lo facturado que no está en la lista de productos se avisa aparte.
+- El reparto es la columna *Vendedor*: `reparto1`, `reparto2`, `reparto3`, `puntadeleste/piriapolis` (Reparto 4) y `costadeoro` (Reparto 5). Se corrige en Ajustes → Repartos.
+- Las bolsas se facturan por kilo: las diferencias se redondean a la unidad.
+
+**Para sacarlo:** en el Programador de tareas de Windows, borrar *Cargas QR - robot de Mobility*, y después la carpeta.
 
 ## Probar sin impresora de stickers ni lector
 
@@ -104,6 +137,7 @@ En modo prueba los números de los códigos arrancan en 900001, para que nunca s
 | `qr_movimientos` | el historial: impresión, reimpresión, anulación, carga, vuelta, venta y sacado. Carga, vuelta y venta tienen id fijo, código + carga, para no contar dos veces |
 | `qr_cargas` | la planilla de cada día y reparto |
 | `qr_config` | productos, repartos y ajustes |
+| `qr_robot` | la última vez que se vio andando al robot de Mobility |
 | `qr_impresiones` | cada tanda impresa |
 | `qr_lotes` | letras y último número de cada producto |
 | `qr_contadores` | el último número usado con cada par de letras. **No tocar a mano** |
@@ -129,6 +163,11 @@ npm start       # servidor local en http://127.0.0.1:8766
 | `js/vuelta.js` | lo mismo para la vuelta: qué volvió, qué quedó vendido y cómo se corrige lo que llega tarde |
 | `js/views/salida.js` y `js/views/vuelta.js` | pantallas de carga y de vuelta con QR |
 | `js/views/lectura.js` | lo que comparten esas dos pantallas |
+| `js/mobility.js` | qué suma y qué resta de Mobility (lo usan la página y el robot) |
+| `robot/trabajo.mjs` | qué hace el robot con cada vuelta cerrada |
+| `robot/mobility.mjs` y `robot/xlsx.mjs` | entrar a Mobility, bajar el reporte y leer el Excel. Si Mobility cambia la página, se arregla acá |
+| `robot/firestore.mjs` y `robot/claves.mjs` | Firebase y las claves cifradas |
+| `robot/robot.mjs` y `robot/instalar.mjs` | el programa que queda andando y su instalador. `node robot.mjs --ver 2026-12-30 reparto1` muestra lo facturado sin guardar nada |
 | `js/lector.js` y `js/camara.js` | lector, sonidos y cámara |
 | `js/jsqr.mjs` | lector de QR por cámara, [jsQR](https://github.com/cozmo/jsQR) 1.4.0, licencia Apache-2.0. Solo se usa si el navegador no trae uno |
 | `js/predict.js` | la predicción |

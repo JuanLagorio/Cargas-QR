@@ -13,6 +13,7 @@ import { cuenta, contarLeidos, enOtraCarga, cargaAbierta } from '../carga.js';
 import {
   evaluarVuelta, volvio, vendida, contarVuelta, aManoVuelta, itemsVuelta, emparejar, anomaliasVuelta, planillaAlDia
 } from '../vuelta.js';
+import { pedido, hayQuePedir } from '../mobility.js';
 import { sonar, prepararSonido } from '../lector.js';
 import { ico, toast, confirmar, dialogo, miniatura, nombreProducto, pildora } from '../ui.js';
 import {
@@ -221,7 +222,8 @@ export async function render({ app, main, params, sigueVigente }) {
   }
 
   async function cerrar() {
-    const items = itemsVuelta({ items: j.items, leidos: contarVuelta(movs) });
+    const contado = () => itemsVuelta({ items: j.items, leidos: contarVuelta(movs) });
+    const items = contado();
     const volvieron = Object.values(items).reduce((a, x) => a + x.vuelta, 0);
     const salieron = totalCargado();
     const sinConfirmar = movs.filter((m) => m.porConfirmar && volvio(m)).length;
@@ -249,7 +251,7 @@ export async function render({ app, main, params, sigueVigente }) {
     };
     if (r !== 'si') { if (Object.keys(escrito).length) guardar(escrito); return; }
     app.revisarLuego(id);
-    guardar({ ...escrito, items, pasos: { vuelta: ahoraISO() }, vueltaQR: true, anomalias: anomaliasVuelta(movs) });
+    guardar({ ...escrito, items: contado(), pasos: { vuelta: ahoraISO() }, vueltaQR: true, anomalias: anomaliasVuelta(movs), ...(!prueba && hayQuePedir(j) ? pedido(ahoraISO()) : {}) });
     datos.vender(emparejar(movs).porVender, () => toast('No se pudo anotar lo vendido', 'mal'));
     toast('Vuelta cerrada', 'bien');
     location.hash = enlace('j') + '?paso=control';

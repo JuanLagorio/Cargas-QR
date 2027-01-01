@@ -5,7 +5,7 @@
 //  • LocalStore: "modo prueba", datos solo en este navegador.
 
 import { configInicial } from './catalogo.js';
-import { firebaseConfig, NOMBRE_APP, COLECCION_CONFIG, COLECCION_JORNADAS } from './firebase-config.js';
+import { firebaseConfig, NOMBRE_APP, COLECCION_CONFIG, COLECCION_JORNADAS, COLECCION_ROBOT } from './firebase-config.js';
 import { StickersLocal, StickersFirebase } from './store-stickers.js';
 
 function esObjeto(v) {
@@ -149,6 +149,8 @@ export class LocalStore {
     return () => this.oyentes.get(id).delete(cb);
   }
 
+  escucharRobot() { return () => {}; } // en modo prueba no hay robot
+
   async borrarTodo() {
     this.datos = { config: null, jornadas: {} };
     this.persistir();
@@ -160,6 +162,8 @@ export class FirebaseStore {
   constructor() {
     this.modo = 'firebase';
     this.usuario = '';
+    this.sinAsentar = new Map(); // planilla → cambios de este equipo que todavía no están en su copia
+    this.oyentes = new Map();
   }
 
   static iniciarApp() {
@@ -217,7 +221,29 @@ export class FirebaseStore {
     // vacíos, que pisan todo el campo: por eso se sacan antes (ver sinVacios).
     const limpio = sinVacios(cambios);
     if (!Object.keys(limpio).length) return;
-    await this.col().doc(id).set({ ...limpio, actualizado: ts, actualizadoPor: this.usuario }, { merge: true });
+    const guardado = this.col().doc(id).set({ ...limpio, actualizado: ts, actualizadoPor: this.usuario }, { merge: true });
+    this.asentar(id);
+    await guardado;
+  }
+
+  // Tocando rápido, el aviso de un cambio puede llegar cuando ya se hicieron otros dos: con
+  // números viejos que pisarían los de la pantalla. Mientras quede algo sin asentar en la copia
+  // del equipo esos avisos se saltean, y al final se avisa con lo que quedó. (La copia se lee en
+  // el mismo orden en que se guardó: esta lectura termina recién después del cambio.)
+  asentar(id) {
+    this.sinAsentar.set(id, (this.sinAsentar.get(id) || 0) + 1);
+    const listo = (snap) => {
+      const faltan = this.sinAsentar.get(id) - 1;
+      if (faltan) { this.sinAsentar.set(id, faltan); return; }
+      this.sinAsentar.delete(id);
+      (this.oyentes.get(id) || []).forEach((o) => {
+        if (!o.salteado) return;
+        const ver = snap || o.salteado;
+        o.salteado = null;
+        o.avisar(ver);
+      });
+    };
+    this.col().doc(id).get({ source: 'cache' }).then(listo, () => listo(null));
   }
 
   async reemplazarJornada(id, j) {
@@ -245,10 +271,19 @@ export class FirebaseStore {
     }
   }
 
-  escucharJornada(id, cb) {
-    return this.col().doc(id).onSnapshot(
-      (snap) => cb(snap.exists ? { ...snap.data(), id } : null),
+  // cb(fecha y hora en que se vio andando al robot de Mobility · null = nunca)
+  escucharRobot(cb) {
+    return this.db.collection(COLECCION_ROBOT).doc('estado').onSnapshot(
+      (snap) => { if (snap.exists || !snap.metadata.fromCache) cb(snap.exists ? snap.data().visto || null : null); },
       () => {}
     );
+  }
+
+  escucharJornada(id, cb) {
+    const o = { salteado: null, avisar: (snap) => cb(snap.exists ? { ...snap.data(), id } : null) };
+    if (!this.oyentes.has(id)) this.oyentes.set(id, new Set());
+    this.oyentes.get(id).add(o);
+    const dejar = this.col().doc(id).onSnapshot((snap) => { if (this.sinAsentar.has(id)) o.salteado = snap; else o.avisar(snap); }, () => {});
+    return () => { dejar(); this.oyentes.get(id).delete(o); };
   }
 }
