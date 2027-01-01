@@ -3,6 +3,7 @@
 // pantalla que no se apaga. Qué hacer con cada lectura lo decide cada pantalla.
 import { esc } from '../util.js';
 import { cargaAbierta } from '../carga.js';
+import { llevaSticker } from '../catalogo.js';
 import { completarCodigo } from '../codigos.js';
 import { escucharLector, sonar } from '../lector.js';
 import { abrirCamara, errorCamara } from '../camara.js';
@@ -77,6 +78,14 @@ export function filaMano(nombre, { faltan = 0, todos = '' } = {}) {
   const boton = (d, t, et) => '<button type="button" class="paso-btn' + (d > 1 ? ' paso-rapido' : '') + '" data-mano="' + d + '" aria-label="' + et + ' – ' + esc(nombre) + '">' + t + '</button>';
   return '<div class="sa-mano">' + boton(-1, ico('menos'), 'Uno menos a mano') + boton(1, ico('mas'), 'Uno más a mano') + boton(10, '+10', 'Diez más a mano') +
     (faltan > 0 ? '<button type="button" class="btn btn-sec btn-chico" data-todo>' + todos + '</button>' : '') + '</div>';
+}
+
+// La lista de productos. Todos se pueden leer con el QR o contar a mano, haya o no
+// stickers impresos; aparte van solo los que en Ajustes no llevan sticker.
+export function gruposLista(productos, leidos, fila) {
+  const conQR = (p) => llevaSticker(p) || leidos(p) > 0;
+  const grupo = (titulo, ps, qr) => (ps.length ? '<h2 class="sa-grupo">' + titulo + '</h2><div class="grupo">' + ps.map((p) => fila(p, qr)).join('') + '</div>' : '');
+  return grupo('Leé el QR o contalos a mano', productos.filter(conQR), true) + grupo('No llevan sticker: contalos a mano', productos.filter((p) => !conQR(p)), false);
 }
 
 export async function elegirProducto(productos) {

@@ -40,7 +40,7 @@ Sin hacer nada de esto también se puede probar: en la pantalla de ingreso, **Pr
 
 - **Repartos** es la pantalla de inicio. Arriba se elige el día: hoy, el próximo día de reparto u otra fecha. Cada camión muestra por dónde va (lista, salida, vuelta, control) y el botón azul es siempre lo que toca hacer.
 - **Armar la carga**: se abre con la carga sugerida. Se ajusta, se completan camión, vendedor y acompañante (en *Datos del reparto*), y se toca **Confirmar la carga**: queda la lista, pero el camión todavía no salió. Tocando el número sugerido se ve por qué es ese.
-- **Volvió** y **En planta**, al lado de lo sugerido: cuánto volvió en los camiones la última vez que salieron y cuántos bidones con sticker hay en planta. Abajo del nombre dice qué usar primero, para que no quede producto viejo. También sale en la hoja impresa y al cargar con QR. La cantidad sugerida no cambia por esto.
+- **Volvió** y **En planta**, al lado de lo sugerido: cuánto volvió en los camiones la última vez que salieron y cuántos bidones con sticker hay en planta. Lo que volvió es lo que salió en un camión y no se vendió: abajo del nombre dice que se cargue primero, para que no quede producto viejo. También sale en la hoja impresa y al cargar con QR. La cantidad sugerida no cambia por esto.
 - **Imprimir**: la hoja de carga en A4, con un QR arriba. El QR dice, por ejemplo, `CARGA20261229R1`: la fecha y el reparto.
 - **Abrir una hoja**: abre esa carga leyendo el QR con el lector o escribiendo el código. En Repartos también se puede leer la hoja directamente, sin tocar nada.
 - **Pantalla oscura y letra más grande:** Ajustes → *Este equipo*. Vale solo para ese equipo.
@@ -51,7 +51,7 @@ En Repartos, **Cargar con QR** en el camión (o leer el QR de la hoja). Se leen 
 
 - **Con qué se lee:** el lector (como un teclado: no hay que tocar ningún campo), **Usar la cámara** o **Escribir código** (se pueden saltear los ceros: *hi 123*).
 - **Verde:** se contó. **Amarillo:** ya estaba leído, no se cuenta dos veces. **Rojo:** no se cargó (no existe, anulado, figura vendido, está en otro camión). Los dos últimos se pueden cargar igual y queda anotado.
-- **A mano:** lo que no lleva sticker, o un bidón con el sticker roto (*+ A mano*).
+- **A mano:** todos los productos se pueden leer o contar a mano (botón *A mano*), tengan o no stickers impresos, y se pueden mezclar: leer 1 y contar 4. De lo contado a mano se sabe cuánto salió, pero no qué bidón.
 - **Cerrar carga:** guarda la hora y lo que salió de verdad, al lado de lo que decía la lista. Las diferencias se muestran pero no frenan. Lo que se lee después se suma como **recarga**. **Corregir la salida** la vuelve a abrir.
 - **Salió sin leer QR** (en la planilla): para el día que no se pueda usar el lector.
 
@@ -61,7 +61,7 @@ En Repartos, **Cargar con QR** en el camión (o leer el QR de la hoja). Se leen 
 
 En Repartos, **Volvió un camión**, y se elige el camión en la lista de los que están en la calle (o se lee el QR de la hoja). Se lee igual que en la carga: lector, cámara o escribiendo el código, también sin señal.
 
-- **Se leen todos los bidones que volvieron.** Papel, paños y bolsas se cuentan a mano ahí mismo.
+- **Se leen todos los bidones que volvieron.** Lo que no tenga sticker se cuenta con el botón *A mano*.
 - **Lo que salió y no se leyó queda como vendido** al tocar **Cerrar vuelta**. Lo que se leyó queda en planta.
 - **Rojo, "No salió en este camión":** no se cuenta, salvo que se toque **Agregar igual**. Queda anotado y sale en la hoja de control.
 - **Al cerrar** se anota quién controló y una nota (regalos, bidones rotos…).

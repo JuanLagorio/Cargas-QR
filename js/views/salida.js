@@ -13,11 +13,11 @@ import {
   evaluarLectura, SE_CARGA, SE_PUEDE_FORZAR, contarLeidos, cuenta, ocupa, enOtraCarga, cargaAbierta, aManoSalida, aManoRecarga,
   cerrarSalida, reabrirSalida, recargaAlDia, recalcular
 } from '../carga.js';
-import { textoPrimero } from '../planta.js';
+import { htmlPrimero } from '../planta.js';
 import { sonar, prepararSonido } from '../lector.js';
 import { ico, cuidarToque, toast, confirmar, miniatura, nombreProducto, pildora } from '../ui.js';
 import {
-  hora, diaMes, nombreDe, quien, planillaDe, marco, crearLectura, avisoSinCopia, avisosConfirmar, htmlAlertas, pildoraEnvio, filaMano, elegirProducto
+  hora, diaMes, nombreDe, quien, planillaDe, marco, crearLectura, avisoSinCopia, avisosConfirmar, htmlAlertas, pildoraEnvio, filaMano, gruposLista, elegirProducto
 } from './lectura.js';
 
 const ahoraISO = () => new Date().toISOString();
@@ -58,10 +58,9 @@ export async function render({ app, main, params, sigueVigente }) {
   const objetivo = (pid) => it(pid).salida ?? it(pid).pred ?? (preds[pid] ? preds[pid].sugerido : null) ?? 0;
   // Lo que volvió de otros camiones se usa primero. Los que tienen sticker se van
   // descontando a medida que se leen; del resto se sabe lo que se contó al volver.
-  const volvieron = (app.volvio(fecha) || { porProducto: {} }).porProducto;
-  function porUsar(pid, n, stock = codigos.enPlanta(), conSticker = codigos.conSticker()) {
-    return conSticker.has(pid) ? (stock[pid] || {}).vueltos || 0 : Math.max(0, (volvieron[pid] || 0) - n);
-  }
+  const volvieronAMano = (app.volvio(fecha) || { aMano: {} }).aMano;
+  const vueltosQR = (pid, stock = codigos.enPlanta()) => (stock[pid] || {}).vueltos || 0;
+  const porUsar = (pid, n, stock) => vueltosQR(pid, stock) + Math.max(0, (volvieronAMano[pid] || 0) - n);
   const aMano = (pid) => (salio() ? aManoRecarga(it(pid)) : aManoSalida(it(pid)));
 
   // Guarda en la planilla. La primera vez crea la planilla del día con lo sugerido.
@@ -124,11 +123,11 @@ export async function render({ app, main, params, sigueVigente }) {
         const n = (contarLeidos(movs, p)[c.productoId] || 0) + aMano(c.productoId);
         const meta = objetivo(c.productoId);
         // se leyó uno nuevo y todavía quedan de los que volvieron
-        const antes = c.estado === 'EN_PLANTA' && !c.cargaId ? porUsar(c.productoId, n) : 0;
+        const antes = c.estado === 'EN_PLANTA' && !c.cargaId ? vueltosQR(c.productoId) : 0;
         mostrar({
           tono: 'ok', codigo, producto: prod, nombre: c.nombre,
           cuenta: p === 'recarga' ? '+' + n : n + (meta ? ' / ' + meta : ''),
-          detalle: antes ? (antes === 1 ? 'Queda 1 que volvió: cargalo primero.' : 'Quedan ' + antes + ' que volvieron: cargalos primero.') : p === 'recarga' ? 'Recarga' : !meta ? 'No estaba en la lista. Se cuenta igual.' : n > meta ? plural(n - meta, 'más que la lista', 'más que la lista') : n === meta ? '¡Completo!' : ''
+          detalle: antes ? (antes === 1 ? 'Queda 1 que volvió sin vender: cargalo primero.' : 'Quedan ' + antes + ' que volvieron sin vender: cargalos primero.') : p === 'recarga' ? 'Recarga' : !meta ? 'No estaba en la lista. Se cuenta igual.' : n > meta ? plural(n - meta, 'más que la lista', 'más que la lista') : n === meta ? '¡Completo!' : ''
         });
         if (p === 'recarga') alDiaRecarga();
         // el otro camión lo descuenta, aunque ya haya cerrado
@@ -180,20 +179,20 @@ export async function render({ app, main, params, sigueVigente }) {
   const L = crearLectura({ raiz, codigos, alLeer: (x) => leer(x), sigueVigente });
   const mostrar = L.mostrar;
 
-  function fila(p, n, conQR, stock, conSticker) {
+  function fila(p, n, conQR, stock) {
     const pid = p.id;
     const mano = aMano(pid);
     const meta = salio() ? null : objetivo(pid);
     const clase = salio() ? '' : meta && n === meta ? 'sa-completa' : n > meta ? 'sa-demas' : '';
-    const botones = !conQR || abiertos.has(pid);
-    const primero = salio() ? '' : textoPrimero(porUsar(pid, n, stock, conSticker), meta - n);
+    const botones = !conQR || mano > 0 || abiertos.has(pid);
+    const primero = salio() ? '' : htmlPrimero(porUsar(pid, n, stock), meta - n);
     return '<div class="sa-fila ' + clase + '" data-id="' + esc(pid) + '">' + miniatura(p) +
       '<div class="sa-nombre"><span class="fila-nombre">' + nombreProducto(p) + '</span>' +
         (conQR && mano ? '<span class="sutil chico">' + fmt(mano) + ' a mano</span>' : '') + (primero ? '<span class="primero">' + ico('vuelta') + primero + '</span>' : '') + '</div>' +
       '<div class="sa-num"><b>' + (salio() ? '+' : '') + fmt(n) + '</b>' + (salio() ? '<span class="sutil"> · salió ' + fmt(it(pid).salida || 0) + '</span>' : '<span class="sutil"> / ' + fmt(meta) + '</span>') +
         (clase === 'sa-completa' ? ico('ok') : '') + '</div>' +
       (botones && !volvio() ? filaMano(nombreDe(p), { faltan: meta - n, todos: 'Están los ' + fmt(meta) })
-        : conQR && !volvio() ? '<button type="button" class="btn-link chico sa-abrir" data-abrir aria-label="Sumar a mano – ' + esc(nombreDe(p)) + '">+ A mano</button>' : '') + '</div>';
+        : conQR && !volvio() ? '<button type="button" class="btn btn-sec btn-chico sa-abrir" data-abrir aria-label="Contar a mano – ' + esc(nombreDe(p)) + '">A mano</button>' : '') + '</div>';
   }
 
   function pintar() {
@@ -224,12 +223,9 @@ export async function render({ app, main, params, sigueVigente }) {
 
     $('#sa-alertas').innerHTML = volvio() ? '' : htmlAlertas('No se cargaron', alertas);
 
-    const conSticker = codigos.conSticker();
     const stock = codigos.enPlanta();
     const visibles = productos.filter((x) => total(x.id) > 0 || extras.has(x.id) || (salio() ? false : objetivo(x.id) > 0));
-    const grupo = (titulo, ps, conQR) => (ps.length ? '<h2 class="sa-grupo">' + titulo + '</h2><div class="grupo">' + ps.map((x) => fila(x, total(x.id), conQR, stock, conSticker)).join('') + '</div>' : '');
-    const esQR = (x) => conSticker.has(x.id) || leidos[x.id] > 0;
-    $('#sa-lista').innerHTML = grupo('Con sticker', visibles.filter(esQR), true) + grupo('A mano', visibles.filter((x) => !esQR(x)), false) +
+    $('#sa-lista').innerHTML = gruposLista(visibles, (x) => leidos[x.id] || 0, (x, conQR) => fila(x, total(x.id), conQR, stock)) +
       (!visibles.length ? '<div class="vacio"><p>' + (salio() ? 'Todavía no hay recarga.' : 'La lista está vacía: leé los bidones y se van sumando.') + '</p></div>' : '') +
       (volvio() ? '' : '<button type="button" class="btn btn-sec btn-chico sa-otro" id="sa-otro">' + ico('mas') + 'Sumar a mano otro producto</button>');
 

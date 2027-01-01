@@ -49,10 +49,10 @@ test('usar primero: con sticker, los que siguen en planta; sin sticker, lo que s
 });
 
 test('el cartelito de cada producto', () => {
-  assert.equal(textoPrimero(5, 12), 'Primero los 5 que volvieron');
-  assert.equal(textoPrimero(1, 12), 'Primero el que volvió');
-  assert.equal(textoPrimero(8, 6), 'Alcanza con los 8 que volvieron');
-  assert.equal(textoPrimero(1, 1), 'Usá el que volvió');
+  assert.equal(textoPrimero(5, 12), 'Volvieron 5 sin vender: cargalos primero');
+  assert.equal(textoPrimero(1, 12), 'Volvió 1 sin vender: cargalo primero');
+  assert.equal(textoPrimero(8, 6), 'Volvieron 8 sin vender: alcanza con esos');
+  assert.equal(textoPrimero(1, 1), 'Volvió 1 sin vender: usá ese');
   assert.equal(textoPrimero(0, 6), '');
   assert.equal(textoPrimero(5, 0), ''); // si no se carga, no hay nada que hacer
   assert.equal(cuandoVolvio('2027-01-01', '2027-01-01'), 'hoy');

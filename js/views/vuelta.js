@@ -17,7 +17,7 @@ import { pedido, hayQuePedir } from '../mobility.js';
 import { sonar, prepararSonido } from '../lector.js';
 import { ico, cuidarToque, toast, confirmar, dialogo, miniatura, nombreProducto, pildora } from '../ui.js';
 import {
-  hora, diaMes, nombreDe, quien, planillaDe, marco, crearLectura, avisoSinCopia, avisosConfirmar, htmlAlertas, pildoraEnvio, filaMano, elegirProducto
+  hora, diaMes, nombreDe, quien, planillaDe, marco, crearLectura, avisoSinCopia, avisosConfirmar, htmlAlertas, pildoraEnvio, filaMano, gruposLista, elegirProducto
 } from './lectura.js';
 
 const ahoraISO = () => new Date().toISOString();
@@ -165,8 +165,8 @@ export async function render({ app, main, params, sigueVigente }) {
       '<div class="sa-nombre"><span class="fila-nombre">' + nombreProducto(p) + '</span>' +
         (conQR && mano ? '<span class="sutil chico">' + fmt(mano) + ' a mano</span>' : '') + '</div>' +
       '<div class="sa-num"><b>' + fmt(n) + '</b><span class="sutil"> de ' + fmt(salieron) + '</span></div>' +
-      (fija ? '' : !conQR || abiertos.has(pid) ? filaMano(nombreDe(p), { faltan: salieron - n, todos: salieron === 1 ? 'Volvió' : 'Volvieron los ' + fmt(salieron) })
-        : '<button type="button" class="btn-link chico sa-abrir" data-abrir aria-label="Sumar a mano – ' + esc(nombreDe(p)) + '">+ A mano</button>') + '</div>';
+      (fija ? '' : !conQR || mano > 0 || abiertos.has(pid) ? filaMano(nombreDe(p), { faltan: salieron - n, todos: salieron === 1 ? 'Volvió' : 'Volvieron los ' + fmt(salieron) })
+        : '<button type="button" class="btn btn-sec btn-chico sa-abrir" data-abrir aria-label="Contar a mano – ' + esc(nombreDe(p)) + '">A mano</button>') + '</div>';
   }
 
   function pintar() {
@@ -192,11 +192,9 @@ export async function render({ app, main, params, sigueVigente }) {
 
     $('#sa-alertas').innerHTML = cerrada() ? '' : htmlAlertas('No se contaron', alertas);
 
-    const conSticker = codigos.conSticker();
-    const esQR = (p) => deVuelta[p.id] > 0 || salieronLeidos.some((x) => x[p.id] > 0) || (!salidaLeida() && conSticker.has(p.id));
     const visibles = productos.filter((p) => cargado(it(p.id)) > 0 || aLaVista(p.id) > 0 || extras.has(p.id));
-    const grupo = (titulo, ps, conQR) => (ps.length ? '<h2 class="sa-grupo">' + titulo + '</h2><div class="grupo">' + ps.map((x) => fila(x, aLaVista(x.id), conQR)).join('') + '</div>' : '');
-    $('#sa-lista').innerHTML = !salio() ? '' : grupo('Con sticker', visibles.filter(esQR), true) + grupo('A mano', visibles.filter((x) => !esQR(x)), false) +
+    const leidos = (p) => (deVuelta[p.id] || 0) + salieronLeidos.reduce((a, x) => a + (x[p.id] || 0), 0);
+    $('#sa-lista').innerHTML = !salio() ? '' : gruposLista(visibles, leidos, (x, conQR) => fila(x, aLaVista(x.id), conQR)) +
       (cerrada() ? '' : '<button type="button" class="btn btn-sec btn-chico sa-otro" id="sa-otro">' + ico('mas') + 'Sumar a mano otro producto</button>');
 
     const enLista = lista.filter((m) => !m.rechazado).sort((a, b) => (a.cuando < b.cuando ? 1 : -1));

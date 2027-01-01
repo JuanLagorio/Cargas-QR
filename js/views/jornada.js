@@ -12,7 +12,7 @@ import { esBolsa, paquetes } from '../bolsas.js';
 import { ordenarProductos } from '../catalogo.js';
 import { fusionar } from '../store.js';
 import { datosHoja, imprimirHojas, planillaImprimible, CAMPOS_DATOS, datosDelDia, datosPrevios, valoresUsados } from '../hojas.js';
-import { resumenPlanta, cuandoVolvio, textoPrimero } from '../planta.js';
+import { resumenPlanta, cuandoVolvio, htmlPrimero } from '../planta.js';
 import { ico, cuidarToque, toast, pildoraEstado, pildoraControl, miniatura, nombreProducto, dialogo, confirmar } from '../ui.js';
 
 const PASOS = [
@@ -370,7 +370,7 @@ export async function render({ app, main, params, sigueVigente }) {
     poner('[data-planta]', d.enPlanta);
     const aviso = el.querySelector('[data-primero]');
     // una vez que el camión salió ya no hay nada que elegir
-    const texto = salidaConfirmada() ? '' : textoPrimero(d.primero, salidaMostrada(pid) || 0);
+    const texto = salidaConfirmada() ? '' : htmlPrimero(d.primero, salidaMostrada(pid) || 0);
     aviso.hidden = !texto;
     aviso.innerHTML = texto ? ico('vuelta') + texto : '';
   }
@@ -381,7 +381,7 @@ export async function render({ app, main, params, sigueVigente }) {
     if (!v || (!v.total && !falta)) return '';
     const cuando = nombreVolvio();
     return '<div class="aviso" id="aviso-volvio">' + ico('vuelta') + '<p>' +
-      (v.total ? '<b>' + capitalizar(cuando) + (v.total === 1 ? ' volvió 1 unidad.' : ' volvieron ' + fmt(v.total) + ' unidades.') + '</b> Usalas primero, así no queda producto viejo.' : '') +
+      (v.total ? '<b>' + capitalizar(cuando) + (v.total === 1 ? ' volvió 1 unidad sin vender.' : ' volvieron ' + fmt(v.total) + ' unidades sin vender.') + '</b> Cargá eso primero, así no queda producto viejo en planta.' : '') +
       (falta ? ' Falta contar la vuelta de ' + falta + (falta === 1 ? ' camión' : ' camiones') + (cuando.startsWith('el ') ? ' d' : ' de ') + cuando + '.' : '') + '</p></div>';
   }
 

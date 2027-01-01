@@ -74,7 +74,7 @@ function avisoVolvio(app, fecha, hoy) {
   if (!v || (!v.total && !falta)) return '';
   const cuando = cuandoVolvio(v.dia, hoy);
   return '<div class="aviso" id="aviso-volvio">' + ico('vuelta') + '<p>' +
-    (v.total ? '<b>' + capitalizar(cuando) + (v.total === 1 ? ' volvió 1 unidad.' : ' volvieron ' + fmt(v.total) + ' unidades.') + '</b> En cada lista está marcado qué usar primero.' : '') +
+    (v.total ? '<b>' + capitalizar(cuando) + (v.total === 1 ? ' volvió 1 unidad sin vender.' : ' volvieron ' + fmt(v.total) + ' unidades sin vender.') + '</b> En cada lista está marcado qué cargar primero.' : '') +
     (falta ? ' Falta contar la vuelta de ' + plural(falta, 'camión', 'camiones') + (cuando.startsWith('el ') ? ' d' : ' de ') + cuando + '.' : '') + '</p></div>';
 }
 

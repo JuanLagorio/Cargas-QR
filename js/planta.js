@@ -70,9 +70,16 @@ export function resumenPlanta(volvio, stock) {
   };
 }
 
-// "Primero los 5 que volvieron", o que con esos alcanza. '' = no hay nada que avisar.
+// Qué hacer con los que volvieron sin vender, o que con esos alcanza. '' = no hay nada que avisar.
 export function textoPrimero(primero, cargar) {
   if (!(primero > 0) || !(cargar > 0)) return '';
-  if (primero >= cargar) return primero === 1 ? 'Usá el que volvió' : 'Alcanza con los ' + primero + ' que volvieron';
-  return primero === 1 ? 'Primero el que volvió' : 'Primero los ' + primero + ' que volvieron';
+  const volvio = primero === 1 ? 'Volvió 1 sin vender: ' : 'Volvieron ' + primero + ' sin vender: ';
+  if (primero >= cargar) return volvio + (primero === 1 ? 'usá ese' : 'alcanza con esos');
+  return volvio + (primero === 1 ? 'cargalo primero' : 'cargalos primero');
+}
+
+// Lo mismo para la pantalla: con poco lugar, "sin vender" no se muestra (lo dice el aviso de arriba).
+export function htmlPrimero(primero, cargar) {
+  const t = textoPrimero(primero, cargar);
+  return t && '<span>' + t.replace(' sin vender', '<span class="si-entra"> sin vender</span>') + '</span>';
 }

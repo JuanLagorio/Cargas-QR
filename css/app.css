@@ -407,7 +407,7 @@ input[type=checkbox]:checked::before { opacity: 1; }
 .herr-fila { display: flex; gap: .25rem 1.25rem; align-items: center; flex-wrap: wrap; }
 
 /* ── Planilla: los productos ───────────────────────────────────────────── */
-.lista { display: flex; flex-direction: column; container-type: inline-size; }
+.lista { display: flex; flex-direction: column; container: lista / inline-size; }
 .grupo { border: 1px solid var(--linea); border-radius: var(--r-caja); overflow: hidden; background: var(--superficie); }
 /* Si no entra todo, bajan de renglón los números; el nombre nunca queda tapado */
 .fila { display: grid; grid-template-columns: minmax(14rem, 1fr) minmax(0, auto) auto; align-items: center; gap: .5rem 1.25rem; border-top: 1px solid var(--linea-suave); padding: .625rem 1rem; }
@@ -436,6 +436,9 @@ input[type=checkbox]:checked::before { opacity: 1; }
 .fila-titulos { display: none; }
 .primero { display: flex; align-items: center; gap: .375rem; margin-top: .125rem; font-size: .9375rem; font-weight: 650; line-height: 1.3; color: var(--aviso); }
 .primero .ico { width: 1.0625rem; height: 1.0625rem; }
+.si-entra { display: none; }
+@container lista (min-width: 52rem) { .si-entra { display: inline; } }
+@container leer (min-width: 32rem) { .si-entra { display: inline; } }
 /* En columnas solo si hay lugar de verdad (con la letra más grande entra menos) */
 @container (min-width: 44rem) {
   .fila-salida, .fila-titulos { grid-template-columns: minmax(0, 1fr) auto 11.5rem; }
@@ -669,12 +672,12 @@ input[type=checkbox]:checked::before { opacity: 1; }
 .sa-demas .sa-num b { color: var(--aviso); }
 .sa-mano { display: flex; align-items: center; gap: .375rem; }
 /* Con poco ancho, los botones van abajo del nombre en vez de apretarlo */
-.sa-detalle { container-type: inline-size; }
+.sa-detalle { container: leer / inline-size; }
 @container (max-width: 43rem) {
   .sa-fila:has(> .sa-mano) { grid-template-columns: auto minmax(0, 1fr) auto; }
   .sa-fila > .sa-mano { grid-column: 1 / -1; justify-self: end; }
 }
-.sa-abrir { border: 0; background: none; color: var(--enlace); min-height: var(--toque); padding: 0 .375rem; font-weight: 650; }
+.sa-abrir { color: var(--enlace); }
 .sa-otro { margin-top: .875rem; }
 .sa-leidos > summary, .sa-revisar > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; min-height: var(--toque); margin: -.625rem 0; }
 .sa-leidos > summary::-webkit-details-marker, .sa-revisar > summary::-webkit-details-marker { display: none; }
@@ -770,7 +773,11 @@ input[type=checkbox]:checked::before { opacity: 1; }
   .sa-cuenta { font-size: 1.875rem; }
   .sa-ultimo .btn { width: 100%; }
   .sa-fila { grid-template-columns: auto minmax(0, 1fr) auto; padding: .625rem .75rem; }
-  .sa-abrir { grid-column: 2 / -1; justify-self: end; margin: -.75rem 0 -.375rem; }
+  /* el botón va abajo del número, al lado del nombre: así el renglón no se estira */
+  .sa-fila:has(> .sa-abrir) { row-gap: .25rem; }
+  .sa-fila:has(> .sa-abrir) > .mini, .sa-fila:has(> .sa-abrir) > .sa-nombre { grid-row: 1 / 3; }
+  .sa-fila > .sa-num { justify-self: end; }
+  .sa-abrir { grid-column: 3; justify-self: end; }
   .dialogo-pie .btn { flex: 1; }
 }
 
