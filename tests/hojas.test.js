@@ -69,7 +69,7 @@ test('hoja de control: lo que se fue contra lo vendido, con palabras y sin signo
   assert.match(html, /Total general.*Falta 1 · Sobra 1/);  // una no tapa a la otra
   assert.doesNotMatch(html, /[−-]\d|\(0\)|Sin movimiento/);
   assert.match(html, /07:42.*17:05/);
-  assert.match(html, /entre paréntesis: ventas sin factura/);
+  assert.doesNotMatch(html, /sin factura|entre paréntesis/i); // el número solo, sin explicarlo
   assert.match(html, /Nota:<\/b> Se regaló &lt;1&gt;/);
   assert.match(html, /Controló: Ana.*Vendedor: Pérez/);
   assert.equal(nombrePdf([h]), 'Control Reparto 1 2026-11-11');

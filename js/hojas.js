@@ -279,10 +279,9 @@ function htmlControl(h) {
         '<td class="c-n">' + (h.pendientes ? '' : conSinFact(f.vendido, f.sinFact)) + '</td>' +
         '<td class="c-dif' + (f.diferencia ? ' c-mal' : '') + '">' + (h.pendientes ? '' : textoDiferencia(f.diferencia)) + '</td></tr>').join('') + '</tbody>' +
       '<tfoot>' + total('Total', g.tot) + (h.grupos.length > 1 && i === h.grupos.length - 1 ? total('Total general', h.tot) : '') + '</tfoot></table>').join('') +
-    '<p class="hoja-chica">(entre paréntesis: ventas sin factura)</p>' +
     (h.raros.length ? '<p class="hoja-aviso"><b>Volvieron sin figurar en la salida:</b> ' + h.raros.slice(0, 20).map((r) => esc(r.codigo) + (r.p ? ' ' + esc(nombreP(r.p)) : '')).join(', ') +
       (h.raros.length > 20 ? ' y ' + (h.raros.length - 20) + ' más' : '') + '.</p>' : '') +
-    (h.otros.length ? '<p class="hoja-aviso"><b>Vendido sin factura, de productos que no están en la lista:</b> ' + h.otros.map((o) => esc(o.nombre) + ' (' + fmt(o.n) + ')').join(', ') + '.</p>' : '') +
+    (h.otros.length ? '<p class="hoja-aviso"><b>Vendido de productos que no están en la lista:</b> ' + h.otros.map((o) => esc(o.nombre) + ' (' + fmt(o.n) + ')').join(', ') + '.</p>' : '') +
     '<div class="hoja-nota"><b>Nota:</b> ' + esc(h.nota) + '</div>' +
     '<footer class="hoja-firmas"><span>Controló' + (h.datos.controlo ? ': ' + esc(h.datos.controlo) : '') + '</span><span>Vendedor' + (h.datos.vendedor ? ': ' + esc(h.datos.vendedor) : '') + '</span></footer>' +
   '</section>';

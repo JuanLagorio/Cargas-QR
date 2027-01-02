@@ -27,7 +27,7 @@ const AYUDA = {
   salida: 'Poné cuánto cargar de cada producto y confirmá la carga.',
   recarga: 'Sumá lo que se agrega al camión por pedidos que la app no conocía: tocá +1 o +2 en cada producto.',
   vuelta: 'Anotá cuánto volvió de cada producto. Lo que quede vacío se toma como 0 (se vendió todo).',
-  control: 'Lo que se fue (salió menos volvió) tiene que coincidir con lo vendido: lo facturado en Mobility más lo vendido sin factura.',
+  control: 'Lo que se fue (salió menos volvió) tiene que coincidir con lo vendido.',
   cierre: 'Lo que se fue de cada producto (salió menos volvió). Esta planilla viene del programa actual: no se compara con las ventas.',
   grilla: 'Toda la planilla junta, como la hoja impresa. Sirve también para pasar planillas viejas a mano.'
 };
@@ -567,13 +567,12 @@ export async function render({ app, main, params, sigueVigente }) {
   function parentesis(pid, vendido) {
     if (conFact()) { // ya sumado en lo vendido
       const s = it(pid).sinFact || 0;
-      return s ? '<span class="rv" title="Anotado en Registro de Ventas">' + (paso === 'grilla' ? ' (' + fmt(s) + ')' : fmt(s) + ' sin factura') + '</span>' : '';
+      return s ? ' <span class="rv">(' + fmt(s) + ')</span>' : ''; // el número solo, sin explicarlo (lo pidió el usuario)
     }
     const n = hayVentas() ? rv.porProducto[pid] || 0 : 0;
     if (!n) return '';
     const distinto = vendido != null && n !== vendido;
-    return ' <span class="rv' + (distinto ? ' rv-dif' : '') + '" title="Anotado en Registro de Ventas' +
-      (distinto ? ': no coincide con lo vendido' : '') + '">(' + fmt(n) + ')</span>';
+    return ' <span class="rv' + (distinto ? ' rv-dif" title="No coincide con lo vendido' : '') + '">(' + fmt(n) + ')</span>';
   }
 
   function pintarVentas() {
@@ -598,16 +597,15 @@ export async function render({ app, main, params, sigueVigente }) {
       : [];
     const sinEnlazar = Object.entries(rv.sinEnlazar);
     const cambio = conFact() && cerrada() && j.sinFactGuardado && productos.some((p) => (rv.porProducto[p.id] || 0) !== (it(p.id).sinFact || 0));
-    if (conFact() && !rv.abiertas && !sinEnlazar.length && !cambio) { cont.innerHTML = ''; return; } // cada producto ya lo dice
-    cont.innerHTML = '<div class="aviso aviso-rv">' + ico('info') + '<div>' +
-      '<p>' + (conFact() ? 'Las ventas sin factura salen de <b>Registro de Ventas</b>' : 'Entre paréntesis, lo anotado en <b>Registro de Ventas</b>') +
-        (rv.vendedores.length ? ' (' + esc(rv.vendedores.join(', ')) + ')' : '') +
-        (conFact() ? '.' : '. Resaltado, lo que no coincide con lo vendido.') +
-        (cambio ? ' <b>Cambiaron después de cerrar esta jornada:</b> para actualizarlas, tocá Reabrir.' : '') +
-        (rv.abiertas ? ' <b>Todavía no finalizaron la jornada de ventas.</b>' : '') + '</p>' +
-      (sinCarga.length && !conFact() ? '<p>Anotado sin carga en la planilla: ' + lista(sinCarga) + '.</p>' : '') +
-      (sinEnlazar.length ? '<p>Anotado de productos que la planilla no tiene: ' + lista(sinEnlazar) + '.</p>' : '') +
-    '</div></div>';
+    // solo lo que hay que mirar: qué es el paréntesis no se explica (lo pidió el usuario)
+    const avisos = [
+      cambio && '<b>Las ventas cambiaron después de cerrar esta jornada:</b> para actualizarlas, tocá Reabrir.',
+      rv.abiertas && '<b>Todavía no finalizaron la jornada de ventas.</b>',
+      sinCarga.length && !conFact() && 'Vendido sin carga en la planilla: ' + lista(sinCarga) + '.',
+      sinEnlazar.length && 'Vendido de productos que la planilla no tiene: ' + lista(sinEnlazar) + '.'
+    ].filter(Boolean);
+    cont.innerHTML = avisos.length
+      ? '<div class="aviso aviso-rv">' + ico('info') + '<div>' + avisos.map((a) => '<p>' + a + '</p>').join('') + '</div></div>' : '';
   }
 
   // Se vuelve a pedir al entrar a Control o a la planilla completa, y al volver a la app.
@@ -700,7 +698,7 @@ export async function render({ app, main, params, sigueVigente }) {
       const c = controlFacturacion(j);
       const totAnotado = conFact() ? t.sinFact : hayVentas() ? Object.values(rv.porProducto).reduce((a, n) => a + n, 0) : 0;
       const anotado = totAnotado
-        ? ' <span class="rv" title="Anotado en Registro de Ventas">(' + fmt(totAnotado) + ')</span>' : '';
+        ? ' <span class="rv">(' + fmt(totAnotado) + ')</span>' : '';
       const vend = '<span class="pie-vendido">Se fue <b>' + fmt(t.vendido) + '</b>' +
         (!conFact() ? anotado + ' unidades' : t.conFact ? ' · vendido <b>' + fmt(t.fact + t.sinFact) + '</b>' + anotado : '') + '</span>';
       texto = vueltaConfirmada() ? (conFact() ? pildoraControl(c) + ' ' : '') + vend : '';
@@ -919,7 +917,7 @@ export async function render({ app, main, params, sigueVigente }) {
   }
 
   async function sinMobility() {
-    const ok = await confirmar('No hubo nada facturado', 'El control se hace solo con las ventas sin factura.', 'No hubo');
+    const ok = await confirmar('No hubo nada facturado', 'El control se hace igual, sin nada de Mobility.', 'No hubo');
     if (!ok) return;
     dejarAMano();
     cambiarOtros({ sinMobility: true });
